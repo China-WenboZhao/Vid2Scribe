@@ -1,0 +1,64 @@
+:root {
+  /* Colours */
+  --color-bg:          #f5f5f7;
+  --color-sidebar:     rgba(255, 255, 255, 0.85);
+  --color-surface:     #ffffff;
+  --color-surface-2:   #f5f5f7;
+  --color-surface-3:   #ebebef;
+  --color-border:      rgba(0, 0, 0, 0.07);
+  --color-border-2:    rgba(0, 0, 0, 0.12);
+
+  --color-accent:      #0071e3;
+  --color-accent-bg:   rgba(0, 113, 227, 0.08);
+  --color-success:     #34c759;
+  --color-warning:     #ff9500;
+  --color-danger:      #ff3b30;
+  --color-purple:      #af52de;
+
+  --color-text-primary:   #1d1d1f;
+  --color-text-secondary: #3d3d3f;
+  --color-text-tertiary:  #86868b;
+  --color-text-disabled:  #aeaeb2;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+
+  --text-xs:   11px;
+  --text-sm:   12px;
+  --text-base: 13px;
+  --text-md:   14px;
+  --text-lg:   15px;
+  --text-xl:   18px;
+
+  --weight-regular: 400;
+  --weight-medium:  500;
+  --weight-semibold: 600;
+  --weight-bold:    700;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Radius */
+  --radius-sm:  6px;
+  --radius-md:  9px;
+  --radius-lg:  12px;
+  --radius-xl:  16px;
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 4px rgba(0,0,0,0.08);
+  --shadow-md: 0 2px 12px rgba(0,0,0,0.10);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,0.14);
+
+  /* Layout */
+  --titlebar-height: 38px;
+  --list-panel-width: 260px;
+  --filter-bar-height: 44px;
+  --bulk-bar-height: 38px;
+}
