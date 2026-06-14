@@ -1,22 +1,18 @@
-import { contextBridge } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { Job, SidecarEvent } from '../renderer/types'
 
-// Custom APIs for renderer
-const api = {}
+contextBridge.exposeInMainWorld('vid2scribe', {
+  // Job management
+  getJobs: (): Promise<Job[]> => ipcRenderer.invoke('jobs:getAll'),
+  addJob: (url: string): Promise<Job> => ipcRenderer.invoke('jobs:add', url),
+  deleteJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:delete', id),
+  pauseJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:pause', id),
+  resumeJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:resume', id),
+  moveToTop: (id: string): Promise<void> => ipcRenderer.invoke('jobs:moveToTop', id),
 
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
-  }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
-}
+  // Subscribe to sidecar events from main process
+  onJobEvent: (cb: (event: SidecarEvent) => void) => {
+    ipcRenderer.on('job:event', (_e, event) => cb(event))
+    return () => ipcRenderer.removeAllListeners('job:event')
+  },
+})

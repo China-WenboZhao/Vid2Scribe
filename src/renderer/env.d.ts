@@ -1,0 +1,15 @@
+import type { Job, SidecarEvent } from './types'
+
+declare global {
+  interface Window {
+    vid2scribe: {
+      getJobs: () => Promise<Job[]>
+      addJob: (url: string) => Promise<Job>
+      deleteJob: (id: string) => Promise<void>
+      pauseJob: (id: string) => Promise<void>
+      resumeJob: (id: string) => Promise<void>
+      moveToTop: (id: string) => Promise<void>
+      onJobEvent: (cb: (event: SidecarEvent) => void) => () => void
+    }
+  }
+}
