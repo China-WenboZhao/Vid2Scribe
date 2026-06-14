@@ -10,6 +10,10 @@ declare global {
       resumeJob: (id: string) => Promise<void>
       moveToTop: (id: string) => Promise<void>
       onJobEvent: (cb: (event: SidecarEvent) => void) => () => void
+      // Slides review
+      getVideoPath: (jobId: string) => Promise<string | null>
+      confirmSlides: (jobId: string, keyframes: string[]) => Promise<Job>
+      captureFrame: (jobId: string, timestampSec: number) => Promise<string>
     }
   }
 }

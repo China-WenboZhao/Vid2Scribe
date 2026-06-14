@@ -1,5 +1,6 @@
 import { ipcMain, BrowserWindow, app } from 'electron'
 import { mkdirSync } from 'fs'
+import { execFileSync } from 'child_process'
 import { join } from 'path'
 import Database from 'better-sqlite3'
 import {
@@ -8,6 +9,7 @@ import {
 } from './db'
 import { SidecarManager } from './sidecar'
 import type { SidecarEvent } from '../renderer/types'
+import { confirmSlides, getVideoPath } from './slides'
 
 function getWorkDir(jobId: string): string {
   return join(app.getPath('userData'), 'jobs', jobId)
@@ -56,6 +58,40 @@ export function registerIpcHandlers(
 
   ipcMain.handle('jobs:moveToTop', (_e, id: string) => {
     updateJobState(db, id, { queuePosition: 0 })
+  })
+
+  ipcMain.handle('slides:getVideoPath', (_e, jobId: string) => {
+    const workDir = getWorkDir(jobId)
+    const videoPath = getVideoPath(workDir)
+    if (!videoPath) return null
+    // Return as vid2scribe:// URL so the renderer can use it in <video src>
+    return `vid2scribe://file/${encodeURIComponent(videoPath).replace(/%2F/g, '/')}`
+  })
+
+  ipcMain.handle('slides:confirm', (_e, jobId: string, keyframes: string[]) => {
+    confirmSlides(db, jobId, keyframes)
+    return getJob(db, jobId)
+  })
+
+  ipcMain.handle('slides:captureFrame', (_e, jobId: string, timestampSec: number) => {
+    const workDir = getWorkDir(jobId)
+    const videoPath = getVideoPath(workDir)
+    if (!videoPath) throw new Error('Video file not found')
+
+    const outPath = join(workDir, `slide_added_${Math.round(timestampSec * 100)}.png`)
+    try {
+      execFileSync('ffmpeg', [
+        '-ss', String(timestampSec),
+        '-i', videoPath,
+        '-frames:v', '1',
+        '-q:v', '2',
+        '-y',
+        outPath,
+      ], { timeout: 10000 })
+    } catch (err) {
+      throw new Error(`ffmpeg failed: ${(err as Error).message}`)
+    }
+    return outPath
   })
 }
 

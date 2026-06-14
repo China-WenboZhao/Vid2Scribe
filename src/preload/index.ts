@@ -16,4 +16,12 @@ contextBridge.exposeInMainWorld('vid2scribe', {
     ipcRenderer.on('job:event', listener)
     return () => ipcRenderer.removeListener('job:event', listener)
   },
+
+  // Slides review
+  getVideoPath: (jobId: string): Promise<string | null> =>
+    ipcRenderer.invoke('slides:getVideoPath', jobId),
+  confirmSlides: (jobId: string, keyframes: string[]): Promise<Job> =>
+    ipcRenderer.invoke('slides:confirm', jobId, keyframes),
+  captureFrame: (jobId: string, timestampSec: number): Promise<string> =>
+    ipcRenderer.invoke('slides:captureFrame', jobId, timestampSec),
 })
