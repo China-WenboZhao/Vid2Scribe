@@ -43,7 +43,8 @@ def handle_start(job_id: str, url: str, stop_events: dict) -> None:
         except Exception as exc:
             emit({"type": "error", "jobId": job_id, "message": str(exc)})
         finally:
-            stop_events.pop(job_id, None)
+            if stop_events.get(job_id) is stop:
+                stop_events.pop(job_id, None)
 
     threading.Thread(target=run, daemon=True).start()
 

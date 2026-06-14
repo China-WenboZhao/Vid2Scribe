@@ -37,6 +37,11 @@ linux:
   category: Utility
 appImage:
   artifactName: ${name}-${version}.${ext}
+extraResources:
+  - from: sidecar
+    to: sidecar
+  - from: engine
+    to: engine
 npmRebuild: false
 publish:
   provider: generic

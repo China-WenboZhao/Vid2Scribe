@@ -12,7 +12,8 @@ contextBridge.exposeInMainWorld('vid2scribe', {
 
   // Subscribe to sidecar events from main process
   onJobEvent: (cb: (event: SidecarEvent) => void) => {
-    ipcRenderer.on('job:event', (_e, event) => cb(event))
-    return () => ipcRenderer.removeAllListeners('job:event')
+    const listener = (_e: Electron.IpcRendererEvent, event: SidecarEvent) => cb(event)
+    ipcRenderer.on('job:event', listener)
+    return () => ipcRenderer.removeListener('job:event', listener)
   },
 })

@@ -46,15 +46,22 @@ describe('getAllJobs', () => {
     expect(getAllJobs(db)).toEqual([])
   })
 
-  it('returns all jobs ordered by createdAt desc', async () => {
+  it('returns queued jobs ordered by queue_position asc, non-queued by createdAt desc', async () => {
     const a = addJob(db, { url: 'https://a.com', title: 'A' })
     // Small delay to ensure distinct timestamps
     await new Promise(r => setTimeout(r, 2))
     const b = addJob(db, { url: 'https://b.com', title: 'B' })
+    // Both are queued — should appear in queue_position order (A first, B second)
     const jobs = getAllJobs(db)
     expect(jobs).toHaveLength(2)
-    expect(jobs[0].title).toBe('B')  // most recent first
-    expect(jobs[1].title).toBe('A')
+    expect(jobs[0].title).toBe('A')  // earlier queue_position
+    expect(jobs[1].title).toBe('B')
+    // Non-queued jobs appear after queued, sorted by createdAt desc
+    updateJobState(db, a.id, { state: 'running' })
+    updateJobState(db, b.id, { state: 'running' })
+    const runningJobs = getAllJobs(db)
+    expect(runningJobs[0].title).toBe('B')  // more recent createdAt first
+    expect(runningJobs[1].title).toBe('A')
   })
 })
 

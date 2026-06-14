@@ -65,7 +65,13 @@ export function getJob(db: Database.Database, id: string): Job | null {
 
 export function getAllJobs(db: Database.Database): Job[] {
   const rows = db
-    .prepare('SELECT * FROM jobs ORDER BY created_at DESC')
+    .prepare(`
+    SELECT * FROM jobs
+    ORDER BY
+      CASE WHEN state = 'queued' THEN 0 ELSE 1 END ASC,
+      CASE WHEN state = 'queued' THEN queue_position ELSE NULL END ASC NULLS LAST,
+      created_at DESC
+  `)
     .all() as Record<string, unknown>[]
   return rows.map(rowToJob)
 }

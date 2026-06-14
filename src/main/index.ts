@@ -39,6 +39,7 @@ app.whenReady().then(() => {
   sidecar = new SidecarManager((event) => {
     if (win) forwardSidecarEvents(win, db, event)
   })
+  sidecar.setDb(db)
   sidecar.start()
 
   createWindow()
