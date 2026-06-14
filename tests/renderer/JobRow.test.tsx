@@ -7,6 +7,7 @@ import type { Job } from '../../src/renderer/types'
 const makeJob = (overrides: Partial<Job> = {}): Job => ({
   id: 'job-1', url: 'https://youtube.com/watch?v=abc', title: 'CS229 Lec 1',
   state: 'running', currentStage: 'extract', completedStages: ['download', 'preprocess'],
+  keyframes: [],
   queuePosition: null, createdAt: Date.now(), updatedAt: Date.now(), errorMessage: null,
   ...overrides,
 })

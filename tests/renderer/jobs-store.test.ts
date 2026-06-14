@@ -10,6 +10,7 @@ const makeJob = (overrides: Partial<Job> = {}): Job => ({
   state: 'queued',
   currentStage: null,
   completedStages: [],
+  keyframes: [],
   queuePosition: 1,
   createdAt: Date.now(),
   updatedAt: Date.now(),

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import Database from 'better-sqlite3'
-import { createDb, addJob, getJob, getAllJobs, updateJobState, deleteJob } from '../../src/main/db'
+import { createDb, addJob, getJob, getAllJobs, updateJobState, deleteJob, getRunningJobs, updateTitle } from '../../src/main/db'
 import { mkdtempSync, rmSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -87,5 +87,37 @@ describe('deleteJob', () => {
     const job = addJob(db, { url: 'https://a.com', title: 'A' })
     deleteJob(db, job.id)
     expect(getJob(db, job.id)).toBeNull()
+  })
+})
+
+describe('keyframes', () => {
+  it('stores and retrieves keyframe paths', () => {
+    const job = addJob(db, { url: 'https://a.com', title: 'A' })
+    updateJobState(db, job.id, { keyframes: ['/tmp/slide_001.png', '/tmp/slide_002.png'] })
+    const updated = getJob(db, job.id)!
+    expect(updated.keyframes).toEqual(['/tmp/slide_001.png', '/tmp/slide_002.png'])
+  })
+})
+
+describe('getRunningJobs', () => {
+  it('returns only running jobs', () => {
+    const a = addJob(db, { url: 'https://a.com', title: 'A' })
+    const b = addJob(db, { url: 'https://b.com', title: 'B' })
+    updateJobState(db, a.id, { state: 'running', currentStage: 'extract' })
+    const running = getRunningJobs(db)
+    expect(running.map(j => j.id)).toContain(a.id)
+    expect(running.map(j => j.id)).not.toContain(b.id)
+  })
+
+  it('returns empty array when no running jobs', () => {
+    expect(getRunningJobs(db)).toEqual([])
+  })
+})
+
+describe('updateTitle', () => {
+  it('updates the job title', () => {
+    const job = addJob(db, { url: 'https://a.com', title: 'placeholder' })
+    updateTitle(db, job.id, 'Real Title From yt-dlp')
+    expect(getJob(db, job.id)!.title).toBe('Real Title From yt-dlp')
   })
 })

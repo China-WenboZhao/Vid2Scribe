@@ -19,6 +19,7 @@ export interface Job {
   state: JobState
   currentStage: Stage | null
   completedStages: Stage[]
+  keyframes: string[]          // paths to extracted slide PNGs
   queuePosition: number | null   // null unless state === 'queued'
   createdAt: number              // unix ms
   updatedAt: number
