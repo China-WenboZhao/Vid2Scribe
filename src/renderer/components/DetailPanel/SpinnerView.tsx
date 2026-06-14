@@ -4,7 +4,7 @@ import type { Job } from '../../types'
 interface Props { job: Job }
 
 export function SpinnerView({ job }: Props) {
-  const isPurple = job.currentStage === 'generate'
+  const isPurple = job.currentStage === 'generate' || job.state === 'generating'
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, background: 'var(--color-surface)' }}>
@@ -20,7 +20,11 @@ export function SpinnerView({ job }: Props) {
         {job.title}
       </div>
       <div style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-tertiary)' }}>
-        {job.state === 'paused' ? 'Paused' : 'Working on it…'}
+        {job.state === 'paused'
+          ? 'Paused'
+          : job.state === 'generating'
+          ? 'Generating notes…'
+          : 'Working on it…'}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
         {job.state === 'running' && (

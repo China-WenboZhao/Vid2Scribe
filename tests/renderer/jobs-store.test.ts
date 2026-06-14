@@ -64,10 +64,11 @@ describe('useJobsStore', () => {
         makeJob({ id: 'c', state: 'done' }),
         makeJob({ id: 'd', state: 'needs_review' }),
         makeJob({ id: 'e', state: 'paused' }),
+        makeJob({ id: 'f', state: 'generating' }),
       ])
     })
     const active = result.current.filteredJobs('active')
-    expect(active.map(j => j.id).sort()).toEqual(['a', 'd', 'e'])
+    expect(active.map(j => j.id).sort()).toEqual(['a', 'd', 'e', 'f'])
   })
 
   it('filteredJobs returns queued jobs for queued tab', () => {
