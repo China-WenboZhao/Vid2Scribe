@@ -147,7 +147,15 @@ export function forwardSidecarEvents(
       keyframes: event.keyframes ?? [],
     })
   } else if (event.type === 'error') {
-    updateJobState(db, event.jobId, { state: 'paused', errorMessage: event.message })
+    const errJob = getJob(db, event.jobId)
+    // Jobs that error during notes generation return to needs_review
+    // so the user can re-confirm slides and retry. Other errors pause the job.
+    const nextState = errJob?.state === 'generating' ? 'needs_review' : 'paused'
+    updateJobState(db, event.jobId, {
+      state: nextState,
+      currentStage: nextState === 'needs_review' ? null : undefined,
+      errorMessage: event.message,
+    })
   } else if (event.type === 'notes_chunk' && event.chunk !== undefined) {
     applyNotesChunk(event.jobId, event.chunk)
   } else if (event.type === 'notes_done' && event.notesPath) {

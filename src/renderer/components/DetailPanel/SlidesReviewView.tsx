@@ -80,10 +80,14 @@ export function SlidesReviewView({ job }: Props) {
     try {
       const confirmedKeyframes = keyframesFromSlides(slides)
       await window.vid2scribe.confirmSlides(job.id, confirmedKeyframes)
-      // Start notes generation immediately after slides are confirmed
       await window.vid2scribe.generateNotes(job.id)
       const jobs = await window.vid2scribe.getJobs()
       setJobs(jobs)
+    } catch (err) {
+      console.error('Notes generation failed to start:', err)
+      // Refresh jobs — main process may have reset state to needs_review
+      const jobs = await window.vid2scribe.getJobs().catch(() => [])
+      if (jobs.length > 0) setJobs(jobs)
     } finally {
       setConfirming(false)
     }
