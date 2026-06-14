@@ -17,9 +17,15 @@ export function NotesEditorView({ job }: Props) {
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    if (!job.notesPath) return
-    window.vid2scribe.readNotes(job.notesPath).then(setContent)
-  }, [job.id, job.notesPath])
+    window.vid2scribe.readNotes(job.id).then(setContent)
+  }, [job.id])
+
+  // Cancel pending auto-save on unmount
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    }
+  }, [])
 
   const handleChange = useCallback((val: string | undefined) => {
     const newContent = val ?? ''
@@ -27,17 +33,16 @@ export function NotesEditorView({ job }: Props) {
     setSaved(false)
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(async () => {
-      if (!job.notesPath) return
       setSaving(true)
       try {
-        await window.vid2scribe.saveNotes(job.notesPath, newContent)
+        await window.vid2scribe.saveNotes(job.id, newContent)
         setSaved(true)
         setTimeout(() => setSaved(false), 2000)
       } finally {
         setSaving(false)
       }
     }, 1000)
-  }, [job.notesPath])
+  }, [job.id])
 
   const handleExportMd = async () => {
     if (!job.notesPath) return

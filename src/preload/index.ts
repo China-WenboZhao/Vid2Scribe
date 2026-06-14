@@ -30,10 +30,10 @@ contextBridge.exposeInMainWorld('vid2scribe', {
     ipcRenderer.invoke('notes:generate', jobId),
 
   // Notes editor
-  readNotes: (notesPath: string): Promise<string> =>
-    ipcRenderer.invoke('notes:read', notesPath),
-  saveNotes: (notesPath: string, content: string): Promise<void> =>
-    ipcRenderer.invoke('notes:save', notesPath, content),
+  readNotes: (jobId: string): Promise<string> =>
+    ipcRenderer.invoke('notes:read', jobId),
+  saveNotes: (jobId: string, content: string): Promise<void> =>
+    ipcRenderer.invoke('notes:save', jobId, content),
   exportMd: (notesPath: string, defaultName: string): Promise<string | null> =>
     ipcRenderer.invoke('notes:exportMd', notesPath, defaultName),
   exportPdf: (jobId: string, title: string): Promise<string | null> =>

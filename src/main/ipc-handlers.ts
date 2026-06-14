@@ -109,11 +109,13 @@ export function registerIpcHandlers(
     return outPath
   })
 
-  ipcMain.handle('notes:read', (_e, notesPath: string) => {
+  ipcMain.handle('notes:read', (_e, jobId: string) => {
+    const notesPath = join(getWorkDir(jobId), 'notes.md')
     return readNotes(notesPath)
   })
 
-  ipcMain.handle('notes:save', (_e, notesPath: string, content: string) => {
+  ipcMain.handle('notes:save', (_e, jobId: string, content: string) => {
+    const notesPath = join(getWorkDir(jobId), 'notes.md')
     saveNotes(notesPath, content)
   })
 
@@ -195,7 +197,7 @@ export function registerIpcHandlers(
       const job = getJob(db, jobId)
       if (!job?.notesPath) continue
       const safeName = job.title.replace(/[^a-zA-Z0-9 \-_]/g, '').trim() || jobId
-      const destPath = join(targetDir, `${safeName}.md`)
+      const destPath = join(targetDir, `${safeName}-${jobId.slice(0, 6)}.md`)
       exportMarkdown(job.notesPath, destPath)
       results.push({ jobId, path: destPath })
     }

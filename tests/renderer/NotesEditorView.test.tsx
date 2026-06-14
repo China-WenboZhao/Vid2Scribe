@@ -50,7 +50,7 @@ describe('NotesEditorView', () => {
   it('loads notes content on mount', async () => {
     render(<NotesEditorView job={makeJob()} />)
     await waitFor(() => {
-      expect(window.vid2scribe.readNotes).toHaveBeenCalledWith('/work/notes.md')
+      expect(window.vid2scribe.readNotes).toHaveBeenCalledWith('job-1')
     })
   })
 
