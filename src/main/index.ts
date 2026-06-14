@@ -3,7 +3,7 @@ import { join } from 'path'
 import Database from 'better-sqlite3'
 import { createDb } from './db'
 import { SidecarManager } from './sidecar'
-import { registerIpcHandlers, forwardSidecarEvents } from './ipc-handlers'
+import { registerIpcHandlers, forwardSidecarEvents, resumeRunningJobs } from './ipc-handlers'
 
 let win: BrowserWindow
 let db: Database.Database
@@ -44,6 +44,9 @@ app.whenReady().then(() => {
 
   createWindow()
   registerIpcHandlers(db, win, sidecar)
+
+  // Resume any jobs that were running when the app last closed
+  resumeRunningJobs(db, sidecar)
 })
 
 app.on('window-all-closed', () => {

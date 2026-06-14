@@ -1,4 +1,5 @@
 import { spawn, ChildProcess } from 'child_process'
+import { execFileSync } from 'child_process'
 import { join } from 'path'
 import { app } from 'electron'
 import readline from 'readline'
@@ -11,6 +12,13 @@ function getSidecarPath(): string {
     return join(process.resourcesPath, 'sidecar', 'main.py')
   }
   return join(__dirname, '../../sidecar/main.py')
+}
+
+function getEnginePath(): string {
+  if (app.isPackaged) {
+    return join(process.resourcesPath, 'engine', 'python_env.py')
+  }
+  return join(__dirname, '../../engine/python_env.py')
 }
 
 export function parseSidecarLine(line: string): SidecarEvent | null {
@@ -40,8 +48,22 @@ export class SidecarManager {
 
   start(): void {
     if (this.proc) return
-    this.proc = spawn('python3', [getSidecarPath()], {
+
+    // Find the venv Python by running the python_env detector
+    let venvPython = process.env.VENV_PYTHON || ''
+    if (!venvPython) {
+      try {
+        venvPython = execFileSync('python3', [getEnginePath()], { encoding: 'utf-8' }).trim()
+      } catch {
+        venvPython = ''
+      }
+    }
+
+    const pythonBin = venvPython || 'python3'
+
+    this.proc = spawn(pythonBin, [getSidecarPath()], {
       stdio: ['pipe', 'pipe', 'inherit'],
+      env: { ...process.env, VENV_PYTHON: venvPython },
     })
 
     const rl = readline.createInterface({ input: this.proc.stdout! })
@@ -53,7 +75,6 @@ export class SidecarManager {
     this.proc.on('exit', (code) => {
       console.error(`Sidecar exited with code ${code}`)
       this.proc = null
-      // Emit synthetic error events for all running jobs
       if (this.db) {
         const runningJobs = getAllJobs(this.db).filter(j => j.state === 'running')
         for (const job of runningJobs) {

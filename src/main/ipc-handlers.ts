@@ -1,10 +1,17 @@
-import { ipcMain, BrowserWindow } from 'electron'
+import { ipcMain, BrowserWindow, app } from 'electron'
+import { mkdirSync } from 'fs'
+import { join } from 'path'
 import Database from 'better-sqlite3'
 import {
-  addJob, getAllJobs, getJob, updateJobState, deleteJob
+  addJob, getAllJobs, getJob, updateJobState, updateTitle,
+  deleteJob, getRunningJobs,
 } from './db'
 import { SidecarManager } from './sidecar'
 import type { SidecarEvent } from '../renderer/types'
+
+function getWorkDir(jobId: string): string {
+  return join(app.getPath('userData'), 'jobs', jobId)
+}
 
 export function registerIpcHandlers(
   db: Database.Database,
@@ -14,7 +21,6 @@ export function registerIpcHandlers(
   ipcMain.handle('jobs:getAll', () => getAllJobs(db))
 
   ipcMain.handle('jobs:add', (_e, url: string) => {
-    // Derive title from URL as placeholder; Plan 2 updates after yt-dlp fetch
     let title: string
     try {
       title = new URL(url).searchParams.get('v') ?? url
@@ -22,7 +28,9 @@ export function registerIpcHandlers(
       title = url
     }
     const job = addJob(db, { url, title })
-    sidecar.send({ type: 'start', jobId: job.id, url })
+    const workDir = getWorkDir(job.id)
+    mkdirSync(workDir, { recursive: true })
+    sidecar.send({ type: 'start', jobId: job.id, url, workDir })
     updateJobState(db, job.id, { state: 'running', currentStage: 'download' })
     return getJob(db, job.id)
   })
@@ -41,7 +49,8 @@ export function registerIpcHandlers(
   ipcMain.handle('jobs:resume', (_e, id: string) => {
     const job = getJob(db, id)
     if (!job) return
-    sidecar.send({ type: 'resume', jobId: id, url: job.url })
+    const workDir = getWorkDir(id)
+    sidecar.send({ type: 'resume', jobId: id, url: job.url, workDir })
     updateJobState(db, id, { state: 'running' })
   })
 
@@ -50,12 +59,19 @@ export function registerIpcHandlers(
   })
 }
 
+export function resumeRunningJobs(db: Database.Database, sidecar: SidecarManager): void {
+  const running = getRunningJobs(db)
+  for (const job of running) {
+    const workDir = getWorkDir(job.id)
+    sidecar.send({ type: 'resume', jobId: job.id, url: job.url, workDir })
+  }
+}
+
 export function forwardSidecarEvents(
   win: BrowserWindow,
   db: Database.Database,
   event: SidecarEvent
 ): void {
-  // Update DB state based on sidecar event
   if (event.type === 'stage_start' && event.stage) {
     const job = getJob(db, event.jobId)
     if (!job) return
@@ -68,11 +84,16 @@ export function forwardSidecarEvents(
       currentStage: event.stage,
       completedStages: completed,
     })
+  } else if (event.type === 'title' && event.title) {
+    updateTitle(db, event.jobId, event.title)
   } else if (event.type === 'done') {
-    updateJobState(db, event.jobId, { state: 'needs_review', currentStage: null })
+    updateJobState(db, event.jobId, {
+      state: 'needs_review',
+      currentStage: null,
+      keyframes: event.keyframes ?? [],
+    })
   } else if (event.type === 'error') {
     updateJobState(db, event.jobId, { state: 'paused', errorMessage: event.message })
   }
-  // Forward raw event to renderer
   win.webContents.send('job:event', event)
 }

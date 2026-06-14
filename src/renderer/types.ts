@@ -30,10 +30,12 @@ export type FilterTab = 'all' | 'active' | 'queued' | 'done'
 
 // IPC event emitted by Python sidecar
 export interface SidecarEvent {
-  type: 'stage_start' | 'error' | 'done'
+  type: 'stage_start' | 'error' | 'done' | 'title'
   jobId: string
   stage?: Stage
   message?: string
+  title?: string
+  keyframes?: string[]
 }
 
 // Commands sent TO the sidecar via stdin
@@ -41,4 +43,5 @@ export interface SidecarCommand {
   type: 'start' | 'pause' | 'resume' | 'cancel'
   jobId: string
   url?: string
+  workDir?: string
 }
