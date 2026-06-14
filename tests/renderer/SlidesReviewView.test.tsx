@@ -31,6 +31,7 @@ beforeEach(() => {
     confirmSlides: vi.fn().mockResolvedValue(makeJob({ state: 'generating' })),
     captureFrame: vi.fn().mockResolvedValue('/work/slide_added_8000.png'),
     getJobs: vi.fn().mockResolvedValue([]),
+    generateNotes: vi.fn().mockResolvedValue(undefined),  // ← add this
   })
 })
 

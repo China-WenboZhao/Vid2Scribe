@@ -44,8 +44,10 @@ export interface SidecarEvent {
 
 // Commands sent TO the sidecar via stdin
 export interface SidecarCommand {
-  type: 'start' | 'pause' | 'resume' | 'cancel'
+  type: 'start' | 'pause' | 'resume' | 'cancel' | 'generate_notes'
   jobId: string
   url?: string
   workDir?: string
+  title?: string
+  keyframes?: string[]
 }

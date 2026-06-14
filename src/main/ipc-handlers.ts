@@ -84,7 +84,7 @@ export function registerIpcHandlers(
       workDir,
       title: job.title,
       keyframes: job.keyframes,
-    } as any)
+    })
   })
 
   ipcMain.handle('slides:captureFrame', (_e, jobId: string, timestampSec: number) => {
