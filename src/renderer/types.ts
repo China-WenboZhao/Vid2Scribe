@@ -3,6 +3,7 @@ export type JobState =
   | 'running'
   | 'paused'
   | 'needs_review'
+  | 'generating'
   | 'done'
 
 export type Stage =

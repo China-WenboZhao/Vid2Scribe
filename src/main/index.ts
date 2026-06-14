@@ -4,6 +4,7 @@ import Database from 'better-sqlite3'
 import { createDb } from './db'
 import { SidecarManager } from './sidecar'
 import { registerIpcHandlers, forwardSidecarEvents, resumeRunningJobs } from './ipc-handlers'
+import { registerFileProtocol } from './protocol'
 
 let win: BrowserWindow
 let db: Database.Database
@@ -33,6 +34,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  registerFileProtocol()
+
   const dbPath = join(app.getPath('userData'), 'vid2scribe.db')
   db = createDb(dbPath)
 
