@@ -1,0 +1,86 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react'
+import MDEditor from '@uiw/react-md-editor'
+import rehypeKatex from 'rehype-katex'
+import remarkMath from 'remark-math'
+import 'katex/dist/katex.min.css'
+import type { Job } from '../../types'
+import './NotesEditorView.css'
+
+interface Props {
+  job: Job
+}
+
+export function NotesEditorView({ job }: Props) {
+  const [content, setContent] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (!job.notesPath) return
+    window.vid2scribe.readNotes(job.notesPath).then(setContent)
+  }, [job.id, job.notesPath])
+
+  const handleChange = useCallback((val: string | undefined) => {
+    const newContent = val ?? ''
+    setContent(newContent)
+    setSaved(false)
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(async () => {
+      if (!job.notesPath) return
+      setSaving(true)
+      try {
+        await window.vid2scribe.saveNotes(job.notesPath, newContent)
+        setSaved(true)
+        setTimeout(() => setSaved(false), 2000)
+      } finally {
+        setSaving(false)
+      }
+    }, 1000)
+  }, [job.notesPath])
+
+  const handleExportMd = async () => {
+    if (!job.notesPath) return
+    await window.vid2scribe.exportMd(job.notesPath, `${job.title}.md`)
+  }
+
+  const handleExportPdf = async () => {
+    await window.vid2scribe.exportPdf(job.id, job.title)
+  }
+
+  return (
+    <div className="notes-editor">
+      <div className="notes-editor-toolbar">
+        <span className="notes-editor-title">{job.title}</span>
+        <span className={`notes-save-indicator${saved ? ' visible' : ''}`}>
+          Saved
+        </span>
+        <button
+          className={`notes-toolbar-btn${saving ? ' saving' : ''}`}
+          onClick={handleExportMd}
+          disabled={saving}
+        >
+          ⬇ Export MD
+        </button>
+        <button
+          className={`notes-toolbar-btn${saving ? ' saving' : ''}`}
+          onClick={handleExportPdf}
+          disabled={saving}
+        >
+          ⬇ Export PDF
+        </button>
+      </div>
+      <div className="notes-editor-body" data-color-mode="light">
+        <MDEditor
+          value={content}
+          onChange={handleChange}
+          height="100%"
+          previewOptions={{
+            remarkPlugins: [[remarkMath]],
+            rehypePlugins: [[rehypeKatex]],
+          }}
+        />
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,117 @@
+.notes-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.notes-editor-toolbar {
+  height: 44px;
+  flex-shrink: 0;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 10px;
+}
+
+.notes-editor-title {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-editor-body {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.notes-editor-body .w-md-editor {
+  flex: 1;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--color-surface) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.notes-editor-body .w-md-editor-toolbar {
+  border-bottom: 1px solid var(--color-border) !important;
+  background: var(--color-surface-2) !important;
+  padding: 4px 8px !important;
+}
+
+.notes-editor-body .w-md-editor-content {
+  flex: 1 !important;
+}
+
+.notes-editor-body .w-md-editor-preview {
+  background: var(--color-surface) !important;
+  padding: 24px 32px !important;
+  font-family: var(--font-sans) !important;
+  font-size: var(--text-base) !important;
+  line-height: 1.7 !important;
+  color: var(--color-text-primary) !important;
+}
+
+.notes-editor-body .w-md-editor-preview img {
+  max-width: 100%;
+  border-radius: var(--radius-lg);
+  margin: 12px 0;
+  display: block;
+}
+
+.notes-editor-body .w-md-editor-preview h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  margin: 0 0 16px;
+  color: var(--color-text-primary);
+}
+
+.notes-editor-body .w-md-editor-preview h2 {
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+  margin: 20px 0 8px;
+  color: var(--color-text-primary);
+}
+
+.notes-toolbar-btn {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: none;
+  cursor: pointer;
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  transition: background 0.1s;
+}
+
+.notes-toolbar-btn:hover {
+  background: var(--color-surface-3);
+}
+
+.notes-toolbar-btn.saving {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.notes-save-indicator {
+  font-size: var(--text-xs);
+  color: var(--color-success);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.notes-save-indicator.visible {
+  opacity: 1;
+}
