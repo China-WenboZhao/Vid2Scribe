@@ -1,7 +1,7 @@
-import { protocol, net } from 'electron'
+import { protocol, net, app } from 'electron'
 import { statSync } from 'fs'
 import { lookup } from 'mime-types'
-import { extname } from 'path'
+import { extname, resolve } from 'path'
 
 export function parseVid2ScribeUrl(url: string): string | null {
   try {
@@ -26,9 +26,17 @@ export function registerFileProtocol(): void {
     if (!filePath) {
       return new Response('Not found', { status: 404 })
     }
+
+    // Security: only serve files inside the app's userData directory
+    const userDataDir = resolve(app.getPath('userData'))
+    const resolvedPath = resolve(filePath)
+    if (!resolvedPath.startsWith(userDataDir + '/')) {
+      return new Response('Forbidden', { status: 403 })
+    }
+
     try {
-      const stat = statSync(filePath)
-      const mimeType = lookup(extname(filePath)) || 'application/octet-stream'
+      const stat = statSync(resolvedPath)
+      const mimeType = lookup(extname(resolvedPath)) || 'application/octet-stream'
 
       // Support Range requests so the <video> element can seek
       const rangeHeader = request.headers.get('range')
@@ -37,9 +45,14 @@ export function registerFileProtocol(): void {
         const [startStr, endStr] = rangeStr.split('-')
         const start = parseInt(startStr, 10)
         const end = endStr ? parseInt(endStr, 10) : stat.size - 1
+
+        if (isNaN(start) || isNaN(end) || start > end) {
+          return new Response('Bad Range', { status: 416 })
+        }
+
         const chunkSize = end - start + 1
 
-        return net.fetch(`file://${filePath}`, {
+        return net.fetch(`file://${resolvedPath}`, {
           headers: { Range: `bytes=${start}-${end}` },
         }).then(r => new Response(r.body, {
           status: 206,
@@ -52,7 +65,7 @@ export function registerFileProtocol(): void {
         }))
       }
 
-      return net.fetch(`file://${filePath}`)
+      return net.fetch(`file://${resolvedPath}`)
     } catch {
       return new Response('Not found', { status: 404 })
     }

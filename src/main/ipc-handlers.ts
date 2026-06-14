@@ -78,7 +78,7 @@ export function registerIpcHandlers(
     const videoPath = getVideoPath(workDir)
     if (!videoPath) throw new Error('Video file not found')
 
-    const outPath = join(workDir, `slide_added_${Math.round(timestampSec * 100)}.png`)
+    const outPath = join(workDir, `slide_x_${timestampSec.toFixed(2)}s.png`)
     try {
       execFileSync('ffmpeg', [
         '-ss', String(timestampSec),
@@ -96,6 +96,10 @@ export function registerIpcHandlers(
 }
 
 export function resumeRunningJobs(db: Database.Database, sidecar: SidecarManager): void {
+  // Reset jobs stuck in generating state back to needs_review
+  // (generating = notes LLM call was in-flight when app closed; user must re-confirm slides)
+  db.prepare(`UPDATE jobs SET state = 'needs_review', current_stage = NULL, updated_at = ? WHERE state = 'generating'`).run(Date.now())
+
   const running = getRunningJobs(db)
   for (const job of running) {
     const workDir = getWorkDir(job.id)
