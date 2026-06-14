@@ -2,16 +2,19 @@
 
 Protocol:
   stdin  <- JSON commands (one per line):
-    {"type": "start",   "jobId": "...", "url": "...", "workDir": "..."}
-    {"type": "pause",   "jobId": "..."}
-    {"type": "resume",  "jobId": "...", "url": "...", "workDir": "..."}
-    {"type": "cancel",  "jobId": "..."}
+    {"type": "start",         "jobId": "...", "url": "...", "workDir": "..."}
+    {"type": "pause",         "jobId": "..."}
+    {"type": "resume",        "jobId": "...", "url": "...", "workDir": "..."}
+    {"type": "cancel",        "jobId": "..."}
+    {"type": "generate_notes","jobId": "...", "workDir": "...", "title": "...", "keyframes": [...]}
 
   stdout -> JSON events (one per line):
-    {"type": "stage_start", "jobId": "...", "stage": "..."}
-    {"type": "title",       "jobId": "...", "title": "..."}
-    {"type": "done",        "jobId": "...", "keyframes": [...]}
-    {"type": "error",       "jobId": "...", "message": "..."}
+    {"type": "stage_start",  "jobId": "...", "stage": "..."}
+    {"type": "title",        "jobId": "...", "title": "..."}
+    {"type": "done",         "jobId": "...", "keyframes": [...]}
+    {"type": "notes_chunk",  "jobId": "...", "chunk": "..."}
+    {"type": "notes_done",   "jobId": "...", "notesPath": "..."}
+    {"type": "error",        "jobId": "...", "message": "..."}
 """
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ from typing import IO
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from engine.extractor import run_extraction
+from engine.notes_generator import generate_notes
 
 _emit_lock = threading.Lock()
 
@@ -33,7 +37,6 @@ def emit(event: dict) -> None:
 
 
 def handle_start(job_id: str, url: str, work_dir: str, stop_events: dict) -> None:
-    # Stop any existing thread for this job first
     existing = stop_events.get(job_id)
     if existing:
         existing.set()
@@ -73,6 +76,43 @@ def handle_start(job_id: str, url: str, work_dir: str, stop_events: dict) -> Non
     threading.Thread(target=run, daemon=True).start()
 
 
+def handle_generate_notes(
+    job_id: str, work_dir: str, title: str, keyframes: list, stop_events: dict
+) -> None:
+    existing = stop_events.get(job_id)
+    if existing:
+        existing.set()
+
+    stop = threading.Event()
+    stop_events[job_id] = stop
+    work_path = Path(work_dir) if work_dir else None
+
+    def run() -> None:
+        try:
+            if work_path is None:
+                raise ValueError("workDir is required for generate_notes")
+
+            def on_chunk(chunk: str) -> None:
+                if not stop.is_set():
+                    emit({"type": "notes_chunk", "jobId": job_id, "chunk": chunk})
+
+            notes_path = generate_notes(
+                title=title,
+                keyframes=keyframes,
+                work_dir=work_path,
+                on_chunk=on_chunk,
+            )
+            if not stop.is_set():
+                emit({"type": "notes_done", "jobId": job_id, "notesPath": notes_path})
+        except Exception as exc:
+            emit({"type": "error", "jobId": job_id, "message": str(exc)})
+        finally:
+            if stop_events.get(job_id) is stop:
+                stop_events.pop(job_id, None)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main(stdin: IO[str] = sys.stdin) -> None:
     stop_events: dict[str, threading.Event] = {}
     for raw in stdin:
@@ -92,6 +132,14 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                 job_id,
                 cmd.get("url", ""),
                 cmd.get("workDir", ""),
+                stop_events,
+            )
+        elif t == "generate_notes":
+            handle_generate_notes(
+                job_id,
+                cmd.get("workDir", ""),
+                cmd.get("title", ""),
+                cmd.get("keyframes", []),
                 stop_events,
             )
         elif t in ("pause", "cancel"):
