@@ -3,6 +3,7 @@ import { useJobsStore } from '../../store/jobs'
 import { EmptyState } from './EmptyState'
 import { SpinnerView } from './SpinnerView'
 import { SlidesReviewView } from './SlidesReviewView'
+import { NotesReadyView } from './NotesReadyView'
 
 export function DetailPanel() {
   const { jobs, selectedJobId } = useJobsStore()
@@ -29,11 +30,7 @@ export function DetailPanel() {
         <SlidesReviewView job={job} />
       )}
       {job.state === 'done' && (
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-tertiary)' }}>
-            Notes editor coming in Plan 5
-          </div>
-        </div>
+        <NotesReadyView job={job} />
       )}
     </div>
   )
