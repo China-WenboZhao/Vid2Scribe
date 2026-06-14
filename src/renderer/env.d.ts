@@ -14,6 +14,7 @@ declare global {
       getVideoPath: (jobId: string) => Promise<string | null>
       confirmSlides: (jobId: string, keyframes: string[]) => Promise<Job>
       captureFrame: (jobId: string, timestampSec: number) => Promise<string>
+      generateNotes: (jobId: string) => Promise<void>
     }
   }
 }

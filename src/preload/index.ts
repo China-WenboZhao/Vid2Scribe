@@ -24,4 +24,8 @@ contextBridge.exposeInMainWorld('vid2scribe', {
     ipcRenderer.invoke('slides:confirm', jobId, keyframes),
   captureFrame: (jobId: string, timestampSec: number): Promise<string> =>
     ipcRenderer.invoke('slides:captureFrame', jobId, timestampSec),
+
+  // Notes generation
+  generateNotes: (jobId: string): Promise<void> =>
+    ipcRenderer.invoke('notes:generate', jobId),
 })

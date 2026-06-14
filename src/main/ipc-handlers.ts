@@ -10,6 +10,7 @@ import {
 import { SidecarManager } from './sidecar'
 import type { SidecarEvent } from '../renderer/types'
 import { confirmSlides, getVideoPath } from './slides'
+import { applyNotesDone, applyNotesChunk } from './notes'
 
 function getWorkDir(jobId: string): string {
   return join(app.getPath('userData'), 'jobs', jobId)
@@ -73,6 +74,19 @@ export function registerIpcHandlers(
     return getJob(db, jobId)
   })
 
+  ipcMain.handle('notes:generate', (_e, jobId: string) => {
+    const job = getJob(db, jobId)
+    if (!job) throw new Error(`Job ${jobId} not found`)
+    const workDir = getWorkDir(jobId)
+    sidecar.send({
+      type: 'generate_notes',
+      jobId,
+      workDir,
+      title: job.title,
+      keyframes: job.keyframes,
+    } as any)
+  })
+
   ipcMain.handle('slides:captureFrame', (_e, jobId: string, timestampSec: number) => {
     const workDir = getWorkDir(jobId)
     const videoPath = getVideoPath(workDir)
@@ -134,6 +148,10 @@ export function forwardSidecarEvents(
     })
   } else if (event.type === 'error') {
     updateJobState(db, event.jobId, { state: 'paused', errorMessage: event.message })
+  } else if (event.type === 'notes_chunk' && event.chunk !== undefined) {
+    applyNotesChunk(event.jobId, event.chunk)
+  } else if (event.type === 'notes_done' && event.notesPath) {
+    applyNotesDone(db, event.jobId, event.notesPath)
   }
   win.webContents.send('job:event', event)
 }
