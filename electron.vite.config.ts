@@ -15,11 +15,6 @@ export default defineConfig({
         '@renderer': resolve('src/renderer/src')
       }
     },
-    plugins: [react()],
-    test: {
-      environment: 'jsdom',
-      globals: true,
-      setupFiles: ['./src/renderer/test-setup.ts']
-    }
+    plugins: [react()]
   }
 })
