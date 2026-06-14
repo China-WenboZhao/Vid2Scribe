@@ -20,4 +20,7 @@ def run_extraction(
         if stop_event and stop_event.is_set():
             return
         on_stage(job_id, stage)
-        time.sleep(1)  # stub: replaced by real work in Plan 2
+        if stop_event:
+            stop_event.wait(timeout=1)
+        else:
+            time.sleep(1)

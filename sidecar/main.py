@@ -9,17 +9,26 @@ from __future__ import annotations
 import json
 import sys
 import threading
+from pathlib import Path
 from typing import IO
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).parent.parent))
 from engine.extractor import run_extraction
+
+_emit_lock = threading.Lock()
 
 
 def emit(event: dict) -> None:
-    print(json.dumps(event), flush=True)
+    with _emit_lock:
+        print(json.dumps(event), flush=True)
 
 
 def handle_start(job_id: str, url: str, stop_events: dict) -> None:
+    # Stop any existing thread for this job first
+    existing = stop_events.get(job_id)
+    if existing:
+        existing.set()
+
     stop = threading.Event()
     stop_events[job_id] = stop
 
@@ -56,8 +65,9 @@ def main(stdin: IO[str] = sys.stdin) -> None:
         if t == "start":
             handle_start(job_id, cmd.get("url", ""), stop_events)
         elif t in ("pause", "cancel"):
-            if job_id in stop_events:
-                stop_events[job_id].set()
+            ev = stop_events.get(job_id)
+            if ev:
+                ev.set()
         # resume: re-issue start (Plan 2 adds checkpoint logic)
         elif t == "resume":
             handle_start(job_id, cmd.get("url", ""), stop_events)

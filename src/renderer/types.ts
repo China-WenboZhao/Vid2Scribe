@@ -29,7 +29,7 @@ export type FilterTab = 'all' | 'active' | 'queued' | 'done'
 
 // IPC event emitted by Python sidecar
 export interface SidecarEvent {
-  type: 'stage_start' | 'stage_done' | 'error' | 'done'
+  type: 'stage_start' | 'error' | 'done'
   jobId: string
   stage?: Stage
   message?: string

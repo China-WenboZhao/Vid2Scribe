@@ -46,11 +46,15 @@ describe('getAllJobs', () => {
     expect(getAllJobs(db)).toEqual([])
   })
 
-  it('returns all jobs ordered by createdAt desc', () => {
-    addJob(db, { url: 'https://a.com', title: 'A' })
-    addJob(db, { url: 'https://b.com', title: 'B' })
+  it('returns all jobs ordered by createdAt desc', async () => {
+    const a = addJob(db, { url: 'https://a.com', title: 'A' })
+    // Small delay to ensure distinct timestamps
+    await new Promise(r => setTimeout(r, 2))
+    const b = addJob(db, { url: 'https://b.com', title: 'B' })
     const jobs = getAllJobs(db)
     expect(jobs).toHaveLength(2)
+    expect(jobs[0].title).toBe('B')  // most recent first
+    expect(jobs[1].title).toBe('A')
   })
 })
 
