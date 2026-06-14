@@ -3,7 +3,7 @@ import { useJobsStore } from '../../store/jobs'
 import { EmptyState } from './EmptyState'
 import { SpinnerView } from './SpinnerView'
 import { SlidesReviewView } from './SlidesReviewView'
-import { NotesReadyView } from './NotesReadyView'
+import { NotesEditorView } from './NotesEditorView'
 
 export function DetailPanel() {
   const { jobs, selectedJobId } = useJobsStore()
@@ -30,7 +30,7 @@ export function DetailPanel() {
         <SlidesReviewView job={job} />
       )}
       {job.state === 'done' && (
-        <NotesReadyView job={job} />
+        <NotesEditorView job={job} />
       )}
     </div>
   )

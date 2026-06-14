@@ -28,9 +28,13 @@ export function ListPanel() {
     window.vid2scribe.getJobs().then(setJobs)
   }
 
-  const handleExport = () => {
-    // Plan 5 implements export; stub for now
-    console.log('Export:', [...checkedIds])
+  const handleExport = async () => {
+    const targetDir = await window.vid2scribe.openDirectoryDialog()
+    if (!targetDir) return
+    const doneIds = [...checkedIds].filter(id => jobs.find(j => j.id === id)?.state === 'done')
+    if (doneIds.length === 0) return
+    await window.vid2scribe.exportBulk(doneIds, targetDir)
+    setCheckedIds(new Set())
   }
 
   return (
