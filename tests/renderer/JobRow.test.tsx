@@ -1,0 +1,53 @@
+import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { JobRow } from '../../src/renderer/components/ListPanel/JobRow'
+import { useJobsStore } from '../../src/renderer/store/jobs'
+import type { Job } from '../../src/renderer/types'
+
+const makeJob = (overrides: Partial<Job> = {}): Job => ({
+  id: 'job-1', url: 'https://youtube.com/watch?v=abc', title: 'CS229 Lec 1',
+  state: 'running', currentStage: 'extract', completedStages: ['download', 'preprocess'],
+  queuePosition: null, createdAt: Date.now(), updatedAt: Date.now(), errorMessage: null,
+  ...overrides,
+})
+
+beforeEach(() => {
+  useJobsStore.setState({ jobs: [], selectedJobId: null })
+  vi.stubGlobal('vid2scribe', {
+    pauseJob: vi.fn(), resumeJob: vi.fn(), deleteJob: vi.fn(), moveToTop: vi.fn(),
+    getJobs: vi.fn().mockResolvedValue([]),
+  })
+})
+
+describe('JobRow', () => {
+  it('renders job title', () => {
+    render(<JobRow job={makeJob()} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText('CS229 Lec 1')).toBeInTheDocument()
+  })
+
+  it('shows pipeline bar for running job', () => {
+    render(<JobRow job={makeJob()} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByTestId('pipeline-bar')).toBeInTheDocument()
+  })
+
+  it('shows queue position for queued job', () => {
+    render(<JobRow job={makeJob({ state: 'queued', queuePosition: 2, currentStage: null })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText(/#2/)).toBeInTheDocument()
+  })
+
+  it('shows done status for done job', () => {
+    render(<JobRow job={makeJob({ state: 'done', currentStage: null })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText(/Done/)).toBeInTheDocument()
+  })
+
+  it('clicking selects the job', () => {
+    render(<JobRow job={makeJob()} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    fireEvent.click(screen.getByText('CS229 Lec 1'))
+    expect(useJobsStore.getState().selectedJobId).toBe('job-1')
+  })
+
+  it('shows review status for needs_review job', () => {
+    render(<JobRow job={makeJob({ state: 'needs_review', currentStage: null })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText(/Review slides/)).toBeInTheDocument()
+  })
+})
