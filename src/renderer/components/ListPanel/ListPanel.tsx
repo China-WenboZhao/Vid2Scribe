@@ -1,3 +1,5 @@
+import { FilterTabs } from './FilterTabs'
+
 export function ListPanel() {
   return (
     <div style={{
@@ -11,7 +13,7 @@ export function ListPanel() {
       overflow: 'hidden',
     }}>
       <div style={{ padding: '10px 10px 0', flexShrink: 0 }}>
-        {/* FilterTabs — Task 10 */}
+        <FilterTabs />
       </div>
       <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 8px' }}>
         {/* JobList — Task 11 */}
