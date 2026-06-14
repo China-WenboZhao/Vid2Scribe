@@ -7,3 +7,9 @@ out
 *.log*
 .claude
 .superpowers
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
