@@ -1,0 +1,186 @@
+import React, { useState, useEffect, useRef } from 'react'
+import type { Job } from '../../types'
+import { useJobsStore } from '../../store/jobs'
+import {
+  SlideItem,
+  initSlidesFromKeyframes,
+  insertSlideInOrder,
+  keyframesFromSlides,
+  formatTimestamp,
+  parseUserTimestamp,
+} from '../../utils/slides'
+import './SlidesReviewView.css'
+
+interface Props {
+  job: Job
+}
+
+export function SlidesReviewView({ job }: Props) {
+  const { setJobs } = useJobsStore()
+  const [slides, setSlides] = useState<SlideItem[]>(() =>
+    initSlidesFromKeyframes(job.keyframes)
+  )
+  const [videoUrl, setVideoUrl] = useState<string | null>(null)
+  const [tsInput, setTsInput] = useState('')
+  const [tsError, setTsError] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
+
+  // Re-initialize slides if job changes
+  useEffect(() => {
+    setSlides(initSlidesFromKeyframes(job.keyframes))
+  }, [job.id])
+
+  // Load video URL once
+  useEffect(() => {
+    window.vid2scribe.getVideoPath(job.id).then(setVideoUrl)
+  }, [job.id])
+
+  const removedCount = slides.filter(s => s.removed).length
+  const activeCount = slides.filter(s => !s.removed).length
+
+  const handleToggleRemove = (path: string) => {
+    setSlides(prev =>
+      prev.map(s => s.path === path ? { ...s, removed: !s.removed } : s)
+    )
+  }
+
+  const handleAddSlide = async () => {
+    setTsError(false)
+    const secs = parseUserTimestamp(tsInput)
+    if (secs === null) {
+      setTsError(true)
+      return
+    }
+    setAdding(true)
+    try {
+      const newPath = await window.vid2scribe.captureFrame(job.id, secs)
+      setSlides(prev => insertSlideInOrder(prev, { path: newPath, timestamp: secs, removed: false }))
+      setTsInput('')
+    } catch {
+      setTsError(true)
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') handleAddSlide()
+  }
+
+  const handleSlideClick = (timestamp: number) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = timestamp
+    }
+  }
+
+  const handleGenerateNotes = async () => {
+    setConfirming(true)
+    try {
+      const confirmedKeyframes = keyframesFromSlides(slides)
+      await window.vid2scribe.confirmSlides(job.id, confirmedKeyframes)
+      const jobs = await window.vid2scribe.getJobs()
+      setJobs(jobs)
+    } finally {
+      setConfirming(false)
+    }
+  }
+
+  return (
+    <div className="slides-review">
+      {/* Toolbar */}
+      <div className="slides-review-toolbar">
+        <span className="slides-review-title">{job.title}</span>
+        <span className="slides-review-count">{activeCount} slides</span>
+        {removedCount > 0 && (
+          <span className="slides-review-removed">{removedCount} removed</span>
+        )}
+        <div className="slides-review-spacer" />
+        <button
+          className="btn-primary"
+          onClick={handleGenerateNotes}
+          disabled={confirming || activeCount === 0}
+        >
+          {confirming ? 'Starting…' : 'Generate Notes →'}
+        </button>
+      </div>
+
+      {/* Body */}
+      <div className="slides-review-body">
+        {/* Video + add slide */}
+        <div className="slides-video-panel">
+          <div className="slides-video-player">
+            {videoUrl ? (
+              <video
+                ref={videoRef}
+                src={videoUrl}
+                controls
+                preload="metadata"
+              />
+            ) : (
+              <div className="slides-video-placeholder">
+                <span>Loading video…</span>
+              </div>
+            )}
+          </div>
+
+          {/* Add slide row */}
+          <div className="slides-add-row">
+            <span className="slides-add-label">Add slide at</span>
+            <input
+              className={`slides-add-input${tsError ? ' error' : ''}`}
+              type="text"
+              placeholder="1:23"
+              value={tsInput}
+              onChange={e => { setTsInput(e.target.value); setTsError(false) }}
+              onKeyDown={handleKeyDown}
+            />
+            <span className="slides-add-hint">mm:ss</span>
+            <button
+              className="btn-add"
+              onClick={handleAddSlide}
+              disabled={adding}
+            >
+              {adding ? '…' : '+ Add Slide'}
+            </button>
+          </div>
+        </div>
+
+        {/* Slide list */}
+        <div className="slides-list-col">
+          <div className="slides-list-header">
+            <span className="slides-list-header-label">
+              {slides.length} Slides
+            </span>
+          </div>
+          <div className="slides-list-scroll">
+            {slides.map((slide) => (
+              <div
+                key={slide.path}
+                className={`slide-item${slide.removed ? ' removed' : ''}`}
+                onClick={() => handleSlideClick(slide.timestamp)}
+              >
+                <img
+                  className="slide-item-thumb"
+                  src={`vid2scribe://file/${encodeURIComponent(slide.path).replace(/%2F/g, '/')}`}
+                  alt={`Slide at ${formatTimestamp(slide.timestamp)}`}
+                  loading="lazy"
+                />
+                <div className="slide-item-meta">
+                  <span className="slide-item-ts">{formatTimestamp(slide.timestamp)}</span>
+                  <button
+                    className={`slide-item-action${slide.removed ? ' restore' : ''}`}
+                    onClick={e => { e.stopPropagation(); handleToggleRemove(slide.path) }}
+                  >
+                    {slide.removed ? '↩' : '✕'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
