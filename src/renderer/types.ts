@@ -1,0 +1,43 @@
+export type JobState =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'needs_review'
+  | 'done'
+
+export type Stage =
+  | 'download'
+  | 'preprocess'
+  | 'extract'
+  | 'review'
+  | 'generate'
+
+export interface Job {
+  id: string
+  url: string
+  title: string
+  state: JobState
+  currentStage: Stage | null
+  completedStages: Stage[]
+  queuePosition: number | null   // null unless state === 'queued'
+  createdAt: number              // unix ms
+  updatedAt: number
+  errorMessage: string | null
+}
+
+export type FilterTab = 'all' | 'active' | 'queued' | 'done'
+
+// IPC event emitted by Python sidecar
+export interface SidecarEvent {
+  type: 'stage_start' | 'stage_done' | 'error' | 'done'
+  jobId: string
+  stage?: Stage
+  message?: string
+}
+
+// Commands sent TO the sidecar via stdin
+export interface SidecarCommand {
+  type: 'start' | 'pause' | 'resume' | 'cancel'
+  jobId: string
+  url?: string
+}
