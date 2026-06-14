@@ -6,9 +6,25 @@ export default defineConfig({
   test: {
     globals: true,
     setupFiles: ['./src/renderer/test-setup.ts'],
-    environmentMatchGlobs: [
-      ['tests/renderer/**', 'jsdom'],
-      ['tests/main/**', 'node'],
+    projects: [
+      {
+        test: {
+          name: 'renderer',
+          include: ['tests/renderer/**/*.test.ts', 'tests/renderer/**/*.test.tsx'],
+          environment: 'jsdom',
+          globals: true,
+          setupFiles: ['./src/renderer/test-setup.ts'],
+        },
+        plugins: [react()],
+      },
+      {
+        test: {
+          name: 'main',
+          include: ['tests/main/**/*.test.ts'],
+          environment: 'node',
+          globals: true,
+        },
+      },
     ],
   },
 })
