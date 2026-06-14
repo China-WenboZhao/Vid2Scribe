@@ -1,7 +1,7 @@
-import { ipcMain, BrowserWindow, app } from 'electron'
-import { mkdirSync } from 'fs'
+import { ipcMain, BrowserWindow, app, dialog } from 'electron'
+import { mkdirSync, writeFileSync } from 'fs'
 import { execFileSync } from 'child_process'
-import { join } from 'path'
+import { join, basename } from 'path'
 import Database from 'better-sqlite3'
 import {
   addJob, getAllJobs, getJob, updateJobState, updateTitle,
@@ -11,6 +11,7 @@ import { SidecarManager } from './sidecar'
 import type { SidecarEvent } from '../renderer/types'
 import { confirmSlides, getVideoPath } from './slides'
 import { applyNotesDone, applyNotesChunk } from './notes'
+import { readNotes, saveNotes, exportMarkdown } from './export'
 
 function getWorkDir(jobId: string): string {
   return join(app.getPath('userData'), 'jobs', jobId)
@@ -106,6 +107,107 @@ export function registerIpcHandlers(
       throw new Error(`ffmpeg failed: ${(err as Error).message}`)
     }
     return outPath
+  })
+
+  ipcMain.handle('notes:read', (_e, notesPath: string) => {
+    return readNotes(notesPath)
+  })
+
+  ipcMain.handle('notes:save', (_e, notesPath: string, content: string) => {
+    saveNotes(notesPath, content)
+  })
+
+  ipcMain.handle('notes:exportMd', async (_e, notesPath: string, defaultName: string) => {
+    const { filePath } = await dialog.showSaveDialog({
+      title: 'Export Notes as Markdown',
+      defaultPath: defaultName,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    })
+    if (!filePath) return null
+    exportMarkdown(notesPath, filePath)
+    return filePath
+  })
+
+  ipcMain.handle('notes:exportPdf', async (_e, jobId: string, title: string) => {
+    const workDir = getWorkDir(jobId)
+    const notesPath = join(workDir, 'notes.md')
+    const content = readNotes(notesPath)
+    if (!content) throw new Error('No notes to export')
+
+    const { filePath } = await dialog.showSaveDialog({
+      title: 'Export Notes as PDF',
+      defaultPath: title.replace(/[^a-zA-Z0-9 ]/g, '') + '.pdf',
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    })
+    if (!filePath) return null
+
+    const win = new BrowserWindow({
+      show: false,
+      webPreferences: { nodeIntegration: false, contextIsolation: true },
+    })
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; color: #1d1d1f; line-height: 1.6; }
+    img { max-width: 100%; border-radius: 8px; margin: 16px 0; }
+    pre { background: #f5f5f7; padding: 12px; border-radius: 6px; overflow-x: auto; }
+    code { font-family: "SF Mono", monospace; font-size: 13px; }
+    h1, h2, h3 { color: #1d1d1f; }
+  </style>
+</head>
+<body>
+  <pre id="src" style="display:none">${content.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>
+  <div id="out"></div>
+  <script>
+    const md = document.getElementById('src').textContent;
+    document.getElementById('out').innerHTML = md
+      .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+      .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+      .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+      .replace(/^- (.+)$/gm, '<li>$1</li>')
+      .replace(/(<li>.*<\\/li>\\n?)+/gs, '<ul>$&</ul>')
+      .replace(/!\\[([^\\]]+)\\]\\(([^)]+)\\)/g, '<img alt="$1" src="$2">')
+      .replace(/\\n\\n/g, '</p><p>')
+      .replace(/^(?!<[hul])(.+)$/gm, '<p>$1</p>');
+    window.print();
+  </script>
+</body>
+</html>`
+
+    await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+    const pdfData = await win.webContents.printToPDF({
+      printBackground: true,
+      pageSize: 'A4',
+      margins: { top: 1, bottom: 1, left: 1, right: 1 },
+    })
+    win.close()
+
+    writeFileSync(filePath, pdfData)
+    return filePath
+  })
+
+  ipcMain.handle('notes:exportBulk', async (_e, jobIds: string[], targetDir: string) => {
+    const results: { jobId: string; path: string }[] = []
+    for (const jobId of jobIds) {
+      const job = getJob(db, jobId)
+      if (!job?.notesPath) continue
+      const safeName = job.title.replace(/[^a-zA-Z0-9 \-_]/g, '').trim() || jobId
+      const destPath = join(targetDir, `${safeName}.md`)
+      exportMarkdown(job.notesPath, destPath)
+      results.push({ jobId, path: destPath })
+    }
+    return results
+  })
+
+  ipcMain.handle('dialog:openDirectory', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      properties: ['openDirectory'],
+      title: 'Choose export folder',
+    })
+    return canceled ? null : filePaths[0]
   })
 }
 

@@ -28,4 +28,18 @@ contextBridge.exposeInMainWorld('vid2scribe', {
   // Notes generation
   generateNotes: (jobId: string): Promise<void> =>
     ipcRenderer.invoke('notes:generate', jobId),
+
+  // Notes editor
+  readNotes: (notesPath: string): Promise<string> =>
+    ipcRenderer.invoke('notes:read', notesPath),
+  saveNotes: (notesPath: string, content: string): Promise<void> =>
+    ipcRenderer.invoke('notes:save', notesPath, content),
+  exportMd: (notesPath: string, defaultName: string): Promise<string | null> =>
+    ipcRenderer.invoke('notes:exportMd', notesPath, defaultName),
+  exportPdf: (jobId: string, title: string): Promise<string | null> =>
+    ipcRenderer.invoke('notes:exportPdf', jobId, title),
+  exportBulk: (jobIds: string[], targetDir: string): Promise<{ jobId: string; path: string }[]> =>
+    ipcRenderer.invoke('notes:exportBulk', jobIds, targetDir),
+  openDirectoryDialog: (): Promise<string | null> =>
+    ipcRenderer.invoke('dialog:openDirectory'),
 })
