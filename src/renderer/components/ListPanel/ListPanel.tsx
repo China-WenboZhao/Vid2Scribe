@@ -3,10 +3,12 @@ import { FilterTabs } from './FilterTabs'
 import { JobRow } from './JobRow'
 import { BulkBar } from './BulkBar'
 import { useJobsStore } from '../../store/jobs'
+import { AddVideoModal } from '../AddVideoModal'
 
 export function ListPanel() {
   const { jobs, activeFilter, filteredJobs, setJobs } = useJobsStore()
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
+  const [showAddModal, setShowAddModal] = useState(false)
 
   const visible = filteredJobs(activeFilter)
   const bulkMode = checkedIds.size > 0
@@ -32,53 +34,57 @@ export function ListPanel() {
   }
 
   return (
-    <div style={{
-      width: 'var(--list-panel-width)', flexShrink: 0,
-      background: 'var(--color-sidebar)', backdropFilter: 'blur(20px)',
-      borderRight: '1px solid var(--color-border)',
-      display: 'flex', flexDirection: 'column', overflow: 'hidden',
-    }}>
-      <div style={{ padding: '10px 10px 0', flexShrink: 0 }}>
-        <FilterTabs />
-      </div>
+    <>
+      <div style={{
+        width: 'var(--list-panel-width)', flexShrink: 0,
+        background: 'var(--color-sidebar)', backdropFilter: 'blur(20px)',
+        borderRight: '1px solid var(--color-border)',
+        display: 'flex', flexDirection: 'column', overflow: 'hidden',
+      }}>
+        <div style={{ padding: '10px 10px 0', flexShrink: 0 }}>
+          <FilterTabs />
+        </div>
 
-      {bulkMode && (
-        <BulkBar
-          selected={selectedJobs}
-          onDelete={handleDelete}
-          onExport={handleExport}
-          onClear={() => setCheckedIds(new Set())}
-        />
-      )}
-
-      <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 8px' }}>
-        {visible.length === 0 && (
-          <div style={{ padding: '20px 8px', textAlign: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-disabled)' }}>
-            No jobs in this view
-          </div>
-        )}
-        {visible.map(job => (
-          <JobRow
-            key={job.id}
-            job={job}
-            bulkMode={bulkMode}
-            checked={checkedIds.has(job.id)}
-            onCheck={handleCheck}
+        {bulkMode && (
+          <BulkBar
+            selected={selectedJobs}
+            onDelete={handleDelete}
+            onExport={handleExport}
+            onClear={() => setCheckedIds(new Set())}
           />
-        ))}
-      </div>
+        )}
 
-      <div style={{ padding: '8px 10px', borderTop: '1px solid var(--color-border)', flexShrink: 0 }}>
-        <button
-          style={{
-            width: '100%', background: 'var(--color-accent)', color: 'white',
-            border: 'none', borderRadius: 'var(--radius-md)', padding: '8px',
-            fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', cursor: 'pointer',
-          }}
-        >
-          + Add Video
-        </button>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 8px' }}>
+          {visible.length === 0 && (
+            <div style={{ padding: '20px 8px', textAlign: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-text-disabled)' }}>
+              No jobs in this view
+            </div>
+          )}
+          {visible.map(job => (
+            <JobRow
+              key={job.id}
+              job={job}
+              bulkMode={bulkMode}
+              checked={checkedIds.has(job.id)}
+              onCheck={handleCheck}
+            />
+          ))}
+        </div>
+
+        <div style={{ padding: '8px 10px', borderTop: '1px solid var(--color-border)', flexShrink: 0 }}>
+          <button
+            onClick={() => setShowAddModal(true)}
+            style={{
+              width: '100%', background: 'var(--color-accent)', color: 'white',
+              border: 'none', borderRadius: 'var(--radius-md)', padding: '8px',
+              fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', cursor: 'pointer',
+            }}
+          >
+            + Add Video
+          </button>
+        </div>
       </div>
-    </div>
+      {showAddModal && <AddVideoModal onClose={() => setShowAddModal(false)} />}
+    </>
   )
 }

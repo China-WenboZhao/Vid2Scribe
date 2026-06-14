@@ -1,0 +1,51 @@
+import React from 'react'
+import type { Job } from '../../types'
+
+interface Props { job: Job }
+
+export function SpinnerView({ job }: Props) {
+  const isPurple = job.currentStage === 'generate'
+
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, background: 'var(--color-surface)' }}>
+      <div style={{
+        width: 36, height: 36,
+        border: '3px solid var(--color-surface-3)',
+        borderTopColor: isPurple ? 'var(--color-purple)' : 'var(--color-accent)',
+        borderRadius: '50%',
+        animation: 'spin 0.8s linear infinite',
+      }} />
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      <div style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-primary)' }}>
+        {job.title}
+      </div>
+      <div style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-tertiary)' }}>
+        {job.state === 'paused' ? 'Paused' : 'Working on it…'}
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+        {job.state === 'running' && (
+          <button
+            onClick={() => window.vid2scribe.pauseJob(job.id)}
+            style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-2)', color: 'var(--color-text-secondary)', border: 'none', cursor: 'pointer' }}
+          >
+            ⏸ Pause
+          </button>
+        )}
+        {job.state === 'paused' && (
+          <button
+            onClick={() => window.vid2scribe.resumeJob(job.id)}
+            style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-accent)', color: 'white', border: 'none', cursor: 'pointer' }}
+          >
+            ▶ Resume
+          </button>
+        )}
+        <button
+          onClick={() => window.vid2scribe.deleteJob(job.id)}
+          style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-2)', color: 'var(--color-danger)', border: 'none', cursor: 'pointer' }}
+        >
+          🗑 Delete
+        </button>
+      </div>
+    </div>
+  )
+}
