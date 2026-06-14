@@ -147,13 +147,11 @@ def run_extraction(
             cp.keyframes = keyframes
             write_checkpoint(work_dir, cp)
 
-            mark_stage_complete(work_dir, "extract", next_stage=None)
-
-        # Mark preprocess and download done (they ran as part of lazy_ocr)
-        if "download" not in completed:
-            mark_stage_complete(work_dir, "download", next_stage="preprocess")
-        if "preprocess" not in completed:
-            mark_stage_complete(work_dir, "preprocess", next_stage="extract")
+            # Write all three completed stages atomically in one checkpoint update
+            cp = read_checkpoint(work_dir) or cp
+            cp.completed_stages = list({"download", "preprocess", "extract"} | set(cp.completed_stages))
+            cp.current_stage = None
+            write_checkpoint(work_dir, cp)
 
     finally:
         if cleanup_dir is not None:

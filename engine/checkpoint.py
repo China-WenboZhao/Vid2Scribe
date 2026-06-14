@@ -19,16 +19,22 @@ class CheckpointData:
 
 
 def write_checkpoint(work_dir: Path, cp: CheckpointData) -> None:
+    import os
     path = work_dir / CHECKPOINT_FILE
-    path.write_text(json.dumps(asdict(cp), indent=2), encoding="utf-8")
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(asdict(cp), indent=2), encoding="utf-8")
+    os.replace(tmp, path)  # atomic on POSIX, transactional on Windows
 
 
 def read_checkpoint(work_dir: Path) -> Optional[CheckpointData]:
     path = work_dir / CHECKPOINT_FILE
     if not path.exists():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return CheckpointData(**data)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return CheckpointData(**data)
+    except (json.JSONDecodeError, TypeError, KeyError):
+        return None
 
 
 def mark_stage_complete(

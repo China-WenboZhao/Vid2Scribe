@@ -53,7 +53,7 @@ export class SidecarManager {
     let venvPython = process.env.VENV_PYTHON || ''
     if (!venvPython) {
       try {
-        venvPython = execFileSync('python3', [getEnginePath()], { encoding: 'utf-8' }).trim()
+        venvPython = execFileSync('python3', [getEnginePath()], { encoding: 'utf-8', timeout: 5000 }).trim()
       } catch {
         venvPython = ''
       }
