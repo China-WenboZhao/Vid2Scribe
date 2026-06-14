@@ -25,6 +25,7 @@ export interface Job {
   createdAt: number              // unix ms
   updatedAt: number
   errorMessage: string | null
+  notesPath: string | null     // absolute path to notes.md, null until generated
 }
 
 export type FilterTab = 'all' | 'active' | 'queued' | 'done'

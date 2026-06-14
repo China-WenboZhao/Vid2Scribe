@@ -17,7 +17,8 @@ export function createDb(dbPath: string): Database.Database {
       queue_position  INTEGER,
       created_at      INTEGER NOT NULL,
       updated_at      INTEGER NOT NULL,
-      error_message   TEXT
+      error_message   TEXT,
+      notes_path      TEXT
     );
   `)
   return db
@@ -36,6 +37,7 @@ function rowToJob(row: Record<string, unknown>): Job {
     createdAt: row.created_at as number,
     updatedAt: row.updated_at as number,
     errorMessage: (row.error_message as string | null) ?? null,
+    notesPath: (row.notes_path as string | null) ?? null,
   }
 }
 
@@ -118,6 +120,10 @@ export function updateJobState(
 
 export function updateTitle(db: Database.Database, id: string, title: string): void {
   db.prepare(`UPDATE jobs SET title = ?, updated_at = ? WHERE id = ?`).run(title, Date.now(), id)
+}
+
+export function updateNotesPath(db: Database.Database, id: string, notesPath: string): void {
+  db.prepare(`UPDATE jobs SET notes_path = ?, updated_at = ? WHERE id = ?`).run(notesPath, Date.now(), id)
 }
 
 export function deleteJob(db: Database.Database, id: string): void {

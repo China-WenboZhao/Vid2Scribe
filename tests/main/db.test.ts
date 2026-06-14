@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import Database from 'better-sqlite3'
-import { createDb, addJob, getJob, getAllJobs, updateJobState, deleteJob, getRunningJobs, updateTitle } from '../../src/main/db'
+import { createDb, addJob, getJob, getAllJobs, updateJobState, deleteJob, getRunningJobs, updateTitle, updateNotesPath } from '../../src/main/db'
 import { mkdtempSync, rmSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -119,5 +119,20 @@ describe('updateTitle', () => {
     const job = addJob(db, { url: 'https://a.com', title: 'placeholder' })
     updateTitle(db, job.id, 'Real Title From yt-dlp')
     expect(getJob(db, job.id)!.title).toBe('Real Title From yt-dlp')
+  })
+})
+
+describe('updateNotesPath', () => {
+  it('stores the notes path for a job', () => {
+    const job = addJob(db, { url: 'https://a.com', title: 'A' })
+    updateNotesPath(db, job.id, '/work/abc/notes.md')
+    expect(getJob(db, job.id)!.notesPath).toBe('/work/abc/notes.md')
+  })
+
+  it('updates an existing notes path', () => {
+    const job = addJob(db, { url: 'https://a.com', title: 'A' })
+    updateNotesPath(db, job.id, '/work/abc/notes.md')
+    updateNotesPath(db, job.id, '/work/abc/notes-v2.md')
+    expect(getJob(db, job.id)!.notesPath).toBe('/work/abc/notes-v2.md')
   })
 })
