@@ -51,3 +51,23 @@ export interface SidecarCommand {
   title?: string
   keyframes?: string[]
 }
+
+export interface AppSettings {
+  skipSlidesReview: boolean
+  preferredAiBackend: 'auto' | 'claude-cli' | 'anthropic' | 'openai' | 'openrouter'
+  apiKeys: {
+    anthropic?: string
+    openai?: string
+    openrouter?: string
+  }
+  exportDirectory: string
+  maxParallelJobs: number | 'auto'
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  skipSlidesReview: false,
+  preferredAiBackend: 'auto',
+  apiKeys: {},
+  exportDirectory: '',
+  maxParallelJobs: 'auto',
+}
