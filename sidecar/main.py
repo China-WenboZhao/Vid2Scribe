@@ -65,12 +65,11 @@ def handle_start(job_id: str, url: str, work_dir: str, stop_events: dict) -> Non
                 work_dir=work_path,
             )
             if not stop.is_set():
-                from engine.checkpoint import read_checkpoint
+                from engine.pipeline.checkpoint import load_checkpoint
                 keyframes: list[str] = []
                 if work_path:
-                    cp = read_checkpoint(work_path)
-                    if cp:
-                        keyframes = cp.keyframes
+                    cp = load_checkpoint(work_path, job_id=job_id, url="")
+                    keyframes = cp.extract.get("keyframes", [])
                 emit({"type": "done", "jobId": job_id, "keyframes": keyframes})
         except Exception as exc:
             emit({"type": "error", "jobId": job_id, "message": str(exc)})
