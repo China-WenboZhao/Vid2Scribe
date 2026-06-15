@@ -138,6 +138,14 @@ def _run_with_claude_cli(
         )
 
     content = "".join(full_content)
+    # Rewrite file:// image URIs to vid2scribe:// so the Electron renderer
+    # can load them via the custom protocol handler (file:// is blocked in renderer)
+    import re
+    def _to_vid2scribe(m):
+        path = m.group(1)
+        encoded = path.replace(' ', '%20')
+        return f'(vid2scribe://file/{encoded})'
+    content = re.sub(r'\(file://(/[^)]+)\)', _to_vid2scribe, content)
     tmp_file.write_text(content, encoding="utf-8")
     os.replace(tmp_file, notes_file)
     return str(notes_file)
