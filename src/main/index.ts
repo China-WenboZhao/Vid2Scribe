@@ -73,6 +73,7 @@ app.whenReady().then(() => {
   createWindow()
   registerIpcHandlers(db, win, sidecar, settingsPath)
   resumeRunningJobs(db, sidecar)
+
 })
 
 app.on('window-all-closed', () => {
