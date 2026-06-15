@@ -97,8 +97,7 @@ def build_prompt(title: str, keyframes: list[str]) -> str:
         "",
     ]
     for i, path in enumerate(keyframes, start=1):
-        uri = "file://" + path
-        lines.append(f"![Slide {i}]({uri})")
+        lines.append(f"Slide {i}: {path}")
         lines.append("")
     lines.append("Generate detailed lecture notes based on these slides.")
     return "\n".join(lines)
@@ -115,12 +114,14 @@ def _run_with_claude_cli(
     tmp_file = work_dir / "notes.md.tmp"
 
     proc = subprocess.Popen(
-        [claude_bin, "-p", "--output-format", "text"],
+        [claude_bin, "-p", "--output-format", "text",
+         "--tools", "Read", "--dangerously-skip-permissions"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
         encoding="utf-8",
+        cwd=str(work_dir),
     )
     proc.stdin.write(prompt)
     proc.stdin.close()
