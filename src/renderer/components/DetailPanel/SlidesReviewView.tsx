@@ -171,7 +171,7 @@ export function SlidesReviewView({ job }: Props) {
                   className="slide-item-thumb"
                   src={`vid2scribe://file/${encodeURIComponent(slide.path).replace(/%2F/g, '/')}`}
                   alt={`Slide at ${formatTimestamp(slide.timestamp)}`}
-                  loading="lazy"
+                  loading="eager"
                 />
                 <div className="slide-item-meta">
                   <span className="slide-item-ts">{formatTimestamp(slide.timestamp)}</span>
