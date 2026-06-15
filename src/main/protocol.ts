@@ -1,8 +1,7 @@
-import { protocol, net, app } from 'electron'
-import { statSync } from 'fs'
+import { protocol, app } from 'electron'
+import { statSync, readFileSync } from 'fs'
 import { lookup } from 'mime-types'
 import { extname, resolve } from 'path'
-import { pathToFileURL } from 'url'
 
 export function parseVid2ScribeUrl(url: string): string | null {
   try {
@@ -38,10 +37,10 @@ export function registerFileProtocol(): void {
     try {
       const stat = statSync(resolvedPath)
       const mimeType = lookup(extname(resolvedPath)) || 'application/octet-stream'
-
-      // Support Range requests so the <video> element can seek
       const rangeHeader = request.headers.get('range')
+
       if (rangeHeader) {
+        // Range request — slice the buffer for video seeking
         const [, rangeStr] = rangeHeader.split('=')
         const [startStr, endStr] = rangeStr.split('-')
         const start = parseInt(startStr, 10)
@@ -51,22 +50,29 @@ export function registerFileProtocol(): void {
           return new Response('Bad Range', { status: 416 })
         }
 
-        const chunkSize = end - start + 1
-
-        return net.fetch(pathToFileURL(resolvedPath).href, {
-          headers: { Range: `bytes=${start}-${end}` },
-        }).then(r => new Response(r.body, {
+        const buf = readFileSync(resolvedPath)
+        const chunk = buf.slice(start, end + 1)
+        return new Response(chunk, {
           status: 206,
           headers: {
+            'Content-Type': mimeType,
             'Content-Range': `bytes ${start}-${end}/${stat.size}`,
             'Accept-Ranges': 'bytes',
-            'Content-Length': String(chunkSize),
-            'Content-Type': mimeType,
+            'Content-Length': String(chunk.length),
           },
-        }))
+        })
       }
 
-      return net.fetch(pathToFileURL(resolvedPath).href)
+      // Full file read
+      const buf = readFileSync(resolvedPath)
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          'Content-Type': mimeType,
+          'Content-Length': String(stat.size),
+          'Accept-Ranges': 'bytes',
+        },
+      })
     } catch {
       return new Response('Not found', { status: 404 })
     }
