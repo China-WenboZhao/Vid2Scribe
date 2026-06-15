@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, protocol } from 'electron'
 import { join } from 'path'
 import Database from 'better-sqlite3'
 import { createDb } from './db'
@@ -6,6 +6,22 @@ import { SidecarManager } from './sidecar'
 import { registerIpcHandlers, forwardSidecarEvents, resumeRunningJobs } from './ipc-handlers'
 import { registerFileProtocol } from './protocol'
 import { readSettings } from './settings'
+
+// Must be called before app.whenReady() for the scheme to be treated as
+// standard/privileged so img, video and fetch can load vid2scribe:// URLs
+// from the renderer (which loads from http://localhost in dev).
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'vid2scribe',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,          // required for <video> range requests
+    },
+  },
+])
 
 let win: BrowserWindow
 let db: Database.Database
