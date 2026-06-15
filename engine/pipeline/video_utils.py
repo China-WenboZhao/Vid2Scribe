@@ -90,17 +90,32 @@ def extract_frame(video: Path, t: float, out: Path) -> None:
 
 # ---------- yt-dlp download ---------- #
 
+def _find_yt_dlp() -> str:
+    """Find yt-dlp binary: PATH first, then sibling to current Python interpreter."""
+    found = shutil.which("yt-dlp")
+    if found:
+        return found
+    # Try sibling bin/ of the running Python (covers venv installs)
+    import sys
+    sibling = Path(sys.executable).parent / "yt-dlp"
+    if sibling.exists():
+        return str(sibling)
+    raise RuntimeError(
+        "yt-dlp not found. Install it with: pip install yt-dlp  "
+        "or brew install yt-dlp"
+    )
+
+
 def download_video(url: str, out_dir: Path) -> Path:
     """Download a video from `url` into `out_dir` via yt-dlp.
 
     Prefers 720p mp4 with avc1 video codec. Returns the path to the
     downloaded file.
     """
-    if not have("yt-dlp"):
-        raise RuntimeError("yt-dlp not found on PATH; install it or pass a local file path")
+    yt_dlp_bin = _find_yt_dlp()
     out_template = str(out_dir / "video.%(ext)s")
     cmd = [
-        "yt-dlp",
+        yt_dlp_bin,
         "--no-playlist",
         "-f", "bestvideo[height<=720][ext=mp4][vcodec^=avc1]+bestaudio/best[height<=720][ext=mp4]/best[height<=720]",
         "--merge-output-format", "mp4",
