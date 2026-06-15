@@ -1,9 +1,13 @@
+import React from 'react'
 import type { CSSProperties } from 'react'
 
-// WebkitAppRegion is an Electron-specific CSS property not in the standard React typings.
 type ElectronStyle = CSSProperties & { WebkitAppRegion?: string }
 
-export function TitleBar() {
+interface Props {
+  onSettings?: () => void
+}
+
+export function TitleBar({ onSettings }: Props) {
   const wrapStyle: ElectronStyle = {
     height: 'var(--titlebar-height)',
     background: 'rgba(246,246,248,0.95)',
@@ -23,6 +27,7 @@ export function TitleBar() {
     fontWeight: 'var(--weight-semibold)',
     color: 'var(--color-text-primary)',
     WebkitAppRegion: 'no-drag',
+    flex: 1,
   }
 
   return (
@@ -30,6 +35,25 @@ export function TitleBar() {
       <div style={titleStyle as CSSProperties}>
         Vid2Scribe
       </div>
+      {onSettings && (
+        <button
+          onClick={onSettings}
+          style={{
+            WebkitAppRegion: 'no-drag',
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            fontSize: 16,
+            color: 'var(--color-text-tertiary)',
+            padding: '4px 6px',
+            borderRadius: 'var(--radius-sm)',
+            lineHeight: 1,
+          } as ElectronStyle as CSSProperties}
+          aria-label="Settings"
+        >
+          ⚙
+        </button>
+      )}
     </div>
   )
 }

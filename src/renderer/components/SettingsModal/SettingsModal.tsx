@@ -1,0 +1,149 @@
+import React, { useState, useEffect } from 'react'
+import type { AppSettings } from '../../types'
+import './SettingsModal.css'
+
+interface Props {
+  isOpen: boolean
+  onClose: () => void
+}
+
+const BACKEND_OPTIONS: { value: AppSettings['preferredAiBackend']; label: string }[] = [
+  { value: 'auto', label: 'Auto-detect' },
+  { value: 'claude-cli', label: 'Claude Code CLI' },
+  { value: 'anthropic', label: 'Anthropic API' },
+  { value: 'openai', label: 'OpenAI API' },
+  { value: 'openrouter', label: 'OpenRouter API' },
+]
+
+export function SettingsModal({ isOpen, onClose }: Props) {
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+
+  useEffect(() => {
+    if (!isOpen) return
+    window.vid2scribe.readSettings().then(setSettings)
+  }, [isOpen])
+
+  if (!isOpen) return null
+
+  const update = (patch: Partial<AppSettings>) =>
+    setSettings(prev => prev ? { ...prev, ...patch } : prev)
+
+  const updateApiKey = (provider: keyof AppSettings['apiKeys'], value: string) =>
+    setSettings(prev => prev ? {
+      ...prev,
+      apiKeys: { ...prev.apiKeys, [provider]: value || undefined }
+    } : prev)
+
+  const handlePickDir = async () => {
+    const dir = await window.vid2scribe.openDirectoryDialog()
+    if (dir) update({ exportDirectory: dir })
+  }
+
+  const handleSave = async () => {
+    if (!settings) return
+    await window.vid2scribe.writeSettings(settings)
+    onClose()
+  }
+
+  return (
+    <div className="settings-overlay" onClick={onClose}>
+      <div className="settings-panel" onClick={e => e.stopPropagation()}>
+        <div className="settings-header">
+          <span className="settings-title">Settings</span>
+        </div>
+
+        {settings && <div className="settings-body">
+          <div className="settings-section">
+            <div className="settings-section-title">Pipeline</div>
+            <div className="settings-row">
+              <div style={{ flex: 1 }}>
+                <div className="settings-label">Skip Slides Review</div>
+                <div className="settings-description">Go straight to notes generation after extraction</div>
+              </div>
+              <label className="settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={settings.skipSlidesReview}
+                  onChange={e => update({ skipSlidesReview: e.target.checked })}
+                />
+                <div className="settings-toggle-track" />
+                <div className="settings-toggle-thumb" />
+              </label>
+            </div>
+          </div>
+
+          <div className="settings-section">
+            <div className="settings-section-title">AI Backend</div>
+            <div className="settings-row">
+              <div className="settings-label">Preferred Backend</div>
+              <select
+                className="settings-select"
+                value={settings.preferredAiBackend}
+                onChange={e => update({ preferredAiBackend: e.target.value as AppSettings['preferredAiBackend'] })}
+              >
+                {BACKEND_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-label" style={{ minWidth: 120 }}>Anthropic API Key</div>
+              <input
+                className="settings-input masked"
+                type="text"
+                placeholder="sk-ant-..."
+                value={settings.apiKeys.anthropic || ''}
+                onChange={e => updateApiKey('anthropic', e.target.value)}
+              />
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-label" style={{ minWidth: 120 }}>OpenAI API Key</div>
+              <input
+                className="settings-input masked"
+                type="text"
+                placeholder="sk-..."
+                value={settings.apiKeys.openai || ''}
+                onChange={e => updateApiKey('openai', e.target.value)}
+              />
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-label" style={{ minWidth: 120 }}>OpenRouter API Key</div>
+              <input
+                className="settings-input masked"
+                type="text"
+                placeholder="sk-or-..."
+                value={settings.apiKeys.openrouter || ''}
+                onChange={e => updateApiKey('openrouter', e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="settings-section">
+            <div className="settings-section-title">Export</div>
+            <div className="settings-label">Default Export Directory</div>
+            <div className="settings-dir-row">
+              <input
+                className="settings-input"
+                type="text"
+                placeholder="~/Downloads (default)"
+                value={settings.exportDirectory}
+                onChange={e => update({ exportDirectory: e.target.value })}
+              />
+              <button className="settings-dir-btn" onClick={handlePickDir}>
+                Browse…
+              </button>
+            </div>
+          </div>
+        </div>}
+
+        {settings && <div className="settings-footer">
+          <button className="settings-btn-cancel" onClick={onClose}>Cancel</button>
+          <button className="settings-btn-save" onClick={handleSave}>Save</button>
+        </div>}
+      </div>
+    </div>
+  )
+}
