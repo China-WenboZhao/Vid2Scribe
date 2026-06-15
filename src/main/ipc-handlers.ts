@@ -272,24 +272,23 @@ export function forwardSidecarEvents(
     updateTitle(db, event.jobId, event.title)
   } else if (event.type === 'done') {
     const settings = readSettings(settingsPath)
-    if (settings.skipSlidesReview) {
-      const job = getJob(db, event.jobId)
-      if (job) {
-        updateJobState(db, event.jobId, {
-          state: 'generating',
-          currentStage: 'generate',
-          keyframes: event.keyframes ?? [],
-        })
-        const workDir = getWorkDir(event.jobId)
-        sidecar.send({
-          type: 'generate_notes',
-          jobId: event.jobId,
-          workDir,
-          title: job.title,
-          keyframes: event.keyframes ?? [],
-        })
-      }
+    const job = getJob(db, event.jobId)
+    if (settings.skipSlidesReview && job) {
+      updateJobState(db, event.jobId, {
+        state: 'generating',
+        currentStage: 'generate',
+        keyframes: event.keyframes ?? [],
+      })
+      const workDir = getWorkDir(event.jobId)
+      sidecar.send({
+        type: 'generate_notes',
+        jobId: event.jobId,
+        workDir,
+        title: job.title,
+        keyframes: event.keyframes ?? [],
+      })
     } else {
+      // Either skipSlidesReview=false, or job was deleted — go to needs_review (safe fallback)
       updateJobState(db, event.jobId, {
         state: 'needs_review',
         currentStage: null,

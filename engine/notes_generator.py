@@ -180,16 +180,31 @@ def _run_with_openai_api(
             "model": model,
             "messages": [{"role": "user", "content": prompt}],
             "stream": False,
+            "max_tokens": 4096,
         })
+        # Anthropic uses x-api-key header, others use Authorization: Bearer
+        if api_key_env == "ANTHROPIC_API_KEY":
+            auth_headers = [
+                "-H", f"x-api-key: {api_key}",
+                "-H", "anthropic-version: 2023-06-01",
+            ]
+            actual_url = "https://api.anthropic.com/v1/messages"
+        else:
+            auth_headers = ["-H", f"Authorization: Bearer {api_key}"]
+            actual_url = url
         result = subprocess.run(
-            ["curl", "-s", "-X", "POST", url,
-             "-H", f"Authorization: Bearer {api_key}",
+            ["curl", "-s", "-X", "POST", actual_url,
+             *auth_headers,
              "-H", "Content-Type: application/json",
              "-d", payload],
             capture_output=True, text=True, timeout=120,
         )
         data = json.loads(result.stdout)
-        content = data["choices"][0]["message"]["content"]
+        # Anthropic returns {"content": [{"text": "..."}]}, OpenAI returns {"choices": [{"message": {"content": "..."}}]}
+        if "content" in data:
+            content = data["content"][0]["text"]
+        else:
+            content = data["choices"][0]["message"]["content"]
         on_chunk(content)
 
     tmp_file.write_text(content, encoding="utf-8")
@@ -214,15 +229,13 @@ def generate_notes(
     if btype == "claude-cli":
         return _run_with_claude_cli(backend["bin"], prompt, work_dir, on_chunk)
     elif btype == "anthropic":
-        # For Plan 6: use claude-cli with ANTHROPIC_API_KEY in env (injected by sidecar)
-        try:
-            claude_bin = find_claude()
-            return _run_with_claude_cli(claude_bin, prompt, work_dir, on_chunk)
-        except RuntimeError:
-            raise RuntimeError(
-                "anthropic backend requires claude CLI or ANTHROPIC_API_KEY. "
-                "Install Claude Code or configure the API key."
-            )
+        # Use Anthropic's OpenAI-compatible Messages API endpoint
+        return _run_with_openai_api(
+            prompt, work_dir, on_chunk,
+            model="claude-opus-4-5-20251001",
+            base_url="https://api.anthropic.com",
+            api_key_env="ANTHROPIC_API_KEY",
+        )
     elif btype == "openai":
         return _run_with_openai_api(prompt, work_dir, on_chunk, model="gpt-4o")
     elif btype == "openrouter":
