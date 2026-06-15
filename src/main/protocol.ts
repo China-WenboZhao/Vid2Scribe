@@ -2,6 +2,7 @@ import { protocol, net, app } from 'electron'
 import { statSync } from 'fs'
 import { lookup } from 'mime-types'
 import { extname, resolve } from 'path'
+import { pathToFileURL } from 'url'
 
 export function parseVid2ScribeUrl(url: string): string | null {
   try {
@@ -52,7 +53,7 @@ export function registerFileProtocol(): void {
 
         const chunkSize = end - start + 1
 
-        return net.fetch(`file://${resolvedPath}`, {
+        return net.fetch(pathToFileURL(resolvedPath).href, {
           headers: { Range: `bytes=${start}-${end}` },
         }).then(r => new Response(r.body, {
           status: 206,
@@ -65,7 +66,7 @@ export function registerFileProtocol(): void {
         }))
       }
 
-      return net.fetch(`file://${resolvedPath}`)
+      return net.fetch(pathToFileURL(resolvedPath).href)
     } catch {
       return new Response('Not found', { status: 404 })
     }
