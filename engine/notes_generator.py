@@ -1,23 +1,25 @@
 """Notes generation engine.
 
-Finds an available AI CLI backend and streams markdown notes
-from the confirmed slide images.
+Finds an available AI backend and streams markdown notes from confirmed slide images.
 
-Supported backends (tried in order):
-1. CLAUDE_CLI_PATH env var (explicit override)
-2. 'claude' on PATH
-3. Known ASBX path: ~/.toolbox/bin/claude
+Backend selection order (auto mode):
+1. CLAUDE_CLI_PATH env var or 'claude' on PATH → claude-cli
+2. ~/.toolbox/bin/claude → claude-cli
+3. ANTHROPIC_API_KEY set → anthropic (uses claude-cli with key in env for Plan 6)
+4. OPENAI_API_KEY set → openai
+5. OPENROUTER_API_KEY set → openrouter
+6. Raises RuntimeError if nothing found
 
-The notes are streamed via on_chunk() callbacks and written
-atomically to <work_dir>/notes.md on completion.
+PREFERRED_AI_BACKEND env var overrides auto-detection.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Optional
 
 
 SYSTEM_PROMPT = """You are an expert academic note-taker specialising in technical lectures.
@@ -34,13 +36,7 @@ Write in clear, concise academic prose. Do not summarise — capture all importa
 
 
 def find_claude() -> str:
-    """Return the path to the claude CLI binary.
-
-    Priority:
-    1. CLAUDE_CLI_PATH env var
-    2. 'claude' on PATH
-    3. ~/.toolbox/bin/claude (ASBX distribution)
-    """
+    """Return the path to the claude CLI binary, or raise RuntimeError."""
     env_path = os.environ.get("CLAUDE_CLI_PATH")
     if env_path:
         return env_path
@@ -49,14 +45,44 @@ def find_claude() -> str:
     if on_path:
         return on_path
 
-    # ASBX distribution fallback
-    home = Path.home()
-    asbx_path = home / ".toolbox" / "bin" / "claude"
+    asbx_path = Path.home() / ".toolbox" / "bin" / "claude"
     if asbx_path.exists():
         return str(asbx_path)
 
+    raise RuntimeError("No claude CLI found. Install Claude Code or set CLAUDE_CLI_PATH.")
+
+
+def find_backend() -> dict:
+    """Detect the best available AI backend.
+
+    Returns a dict with at minimum {"type": str}.
+    Type is one of: "claude-cli", "anthropic", "openai", "openrouter".
+    """
+    preferred = os.environ.get("PREFERRED_AI_BACKEND", "auto")
+
+    if preferred == "claude-cli":
+        return {"type": "claude-cli", "bin": find_claude()}
+
+    if preferred in ("anthropic", "openai", "openrouter"):
+        return {"type": preferred}
+
+    # Auto-detect: claude-cli first, then API keys
+    try:
+        return {"type": "claude-cli", "bin": find_claude()}
+    except RuntimeError:
+        pass
+
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return {"type": "anthropic"}
+
+    if os.environ.get("OPENAI_API_KEY"):
+        return {"type": "openai"}
+
+    if os.environ.get("OPENROUTER_API_KEY"):
+        return {"type": "openrouter"}
+
     raise RuntimeError(
-        "No claude CLI found. Install Claude Code or set CLAUDE_CLI_PATH."
+        "No AI backend found. Install Claude Code or set ANTHROPIC_API_KEY / OPENAI_API_KEY."
     )
 
 
@@ -71,28 +97,20 @@ def build_prompt(title: str, keyframes: list[str]) -> str:
         "",
     ]
     for i, path in enumerate(keyframes, start=1):
-        # Use file:// URI so claude CLI can read the local image
         uri = "file://" + path
         lines.append(f"![Slide {i}]({uri})")
         lines.append("")
-
     lines.append("Generate detailed lecture notes based on these slides.")
     return "\n".join(lines)
 
 
-def generate_notes(
-    title: str,
-    keyframes: list[str],
+def _run_with_claude_cli(
+    claude_bin: str,
+    prompt: str,
     work_dir: Path,
     on_chunk: Callable[[str], None],
 ) -> str:
-    """Stream notes generation and write result to notes.md.
-
-    Returns the absolute path to the written notes file.
-    Raises RuntimeError if the backend exits with a non-zero code.
-    """
-    claude_bin = find_claude()
-    prompt = build_prompt(title, keyframes)
+    """Run generation via claude CLI and write notes.md. Returns notes path."""
     notes_file = work_dir / "notes.md"
     tmp_file = work_dir / "notes.md.tmp"
 
@@ -104,17 +122,13 @@ def generate_notes(
         text=True,
         encoding="utf-8",
     )
-
-    # Send the prompt via stdin
     proc.stdin.write(prompt)
     proc.stdin.close()
 
-    # Stream stdout chunks and collect full content
     full_content = []
     for chunk in proc.stdout:
         on_chunk(chunk)
         full_content.append(chunk)
-
     proc.wait()
 
     if proc.returncode != 0:
@@ -122,9 +136,101 @@ def generate_notes(
             f"Notes generation failed: claude exited with exit code {proc.returncode}"
         )
 
-    # Atomic write
     content = "".join(full_content)
     tmp_file.write_text(content, encoding="utf-8")
     os.replace(tmp_file, notes_file)
-
     return str(notes_file)
+
+
+def _run_with_openai_api(
+    prompt: str,
+    work_dir: Path,
+    on_chunk: Callable[[str], None],
+    model: str = "gpt-4o",
+    base_url: Optional[str] = None,
+    api_key_env: str = "OPENAI_API_KEY",
+) -> str:
+    """Run generation via OpenAI-compatible API. Falls back to curl if SDK unavailable."""
+    notes_file = work_dir / "notes.md"
+    tmp_file = work_dir / "notes.md.tmp"
+
+    api_key = os.environ.get(api_key_env, "")
+    url = (base_url or "https://api.openai.com") + "/v1/chat/completions"
+
+    try:
+        import openai
+        client = openai.OpenAI(
+            api_key=api_key,
+            base_url=base_url or "https://api.openai.com/v1",
+        )
+        full_content = []
+        with client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            stream=True,
+        ) as stream:
+            for event in stream:
+                chunk_text = event.choices[0].delta.content or ""
+                if chunk_text:
+                    on_chunk(chunk_text)
+                    full_content.append(chunk_text)
+        content = "".join(full_content)
+    except ImportError:
+        payload = json.dumps({
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": False,
+        })
+        result = subprocess.run(
+            ["curl", "-s", "-X", "POST", url,
+             "-H", f"Authorization: Bearer {api_key}",
+             "-H", "Content-Type: application/json",
+             "-d", payload],
+            capture_output=True, text=True, timeout=120,
+        )
+        data = json.loads(result.stdout)
+        content = data["choices"][0]["message"]["content"]
+        on_chunk(content)
+
+    tmp_file.write_text(content, encoding="utf-8")
+    os.replace(tmp_file, notes_file)
+    return str(notes_file)
+
+
+def generate_notes(
+    title: str,
+    keyframes: list[str],
+    work_dir: Path,
+    on_chunk: Callable[[str], None],
+) -> str:
+    """Stream notes generation and write result to notes.md.
+
+    Returns the absolute path to the written notes file.
+    """
+    backend = find_backend()
+    prompt = build_prompt(title, keyframes)
+    btype = backend["type"]
+
+    if btype == "claude-cli":
+        return _run_with_claude_cli(backend["bin"], prompt, work_dir, on_chunk)
+    elif btype == "anthropic":
+        # For Plan 6: use claude-cli with ANTHROPIC_API_KEY in env (injected by sidecar)
+        try:
+            claude_bin = find_claude()
+            return _run_with_claude_cli(claude_bin, prompt, work_dir, on_chunk)
+        except RuntimeError:
+            raise RuntimeError(
+                "anthropic backend requires claude CLI or ANTHROPIC_API_KEY. "
+                "Install Claude Code or configure the API key."
+            )
+    elif btype == "openai":
+        return _run_with_openai_api(prompt, work_dir, on_chunk, model="gpt-4o")
+    elif btype == "openrouter":
+        return _run_with_openai_api(
+            prompt, work_dir, on_chunk,
+            model="openai/gpt-4o",
+            base_url="https://openrouter.ai/api",
+            api_key_env="OPENROUTER_API_KEY",
+        )
+    else:
+        raise RuntimeError(f"Unknown backend type: {btype}")

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from engine.notes_generator import (
     find_claude,
+    find_backend,
     build_prompt,
     generate_notes,
 )
@@ -110,3 +111,35 @@ def test_generate_notes_raises_on_nonzero_exit(tmp_path):
                 work_dir=tmp_path,
                 on_chunk=lambda c: None,
             )
+
+
+def test_find_backend_respects_preferred_env_var(tmp_path, monkeypatch):
+    """PREFERRED_AI_BACKEND env var overrides auto-detection."""
+    fake = tmp_path / "claude"
+    fake.write_text("#!/bin/sh")
+    fake.chmod(0o755)
+    monkeypatch.setenv("CLAUDE_CLI_PATH", str(fake))
+    monkeypatch.setenv("PREFERRED_AI_BACKEND", "claude-cli")
+    backend = find_backend()
+    assert backend["type"] == "claude-cli"
+
+
+def test_find_backend_returns_anthropic_when_key_set(monkeypatch):
+    monkeypatch.delenv("PREFERRED_AI_BACKEND", raising=False)
+    monkeypatch.delenv("CLAUDE_CLI_PATH", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    with patch("engine.notes_generator.shutil.which", return_value=None):
+        with patch.object(Path, "exists", return_value=False):
+            backend = find_backend()
+    assert backend["type"] == "anthropic"
+
+
+def test_find_backend_returns_openai_when_key_set(monkeypatch):
+    monkeypatch.delenv("PREFERRED_AI_BACKEND", raising=False)
+    monkeypatch.delenv("CLAUDE_CLI_PATH", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    with patch("engine.notes_generator.shutil.which", return_value=None):
+        with patch.object(Path, "exists", return_value=False):
+            backend = find_backend()
+    assert backend["type"] == "openai"
