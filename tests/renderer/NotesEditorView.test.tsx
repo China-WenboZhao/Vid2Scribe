@@ -17,6 +17,7 @@ const makeJob = (overrides: Partial<Job> = {}): Job => ({
   createdAt: Date.now(),
   updatedAt: Date.now(),
   errorMessage: null,
+  stagePct: 0,
   ...overrides,
 })
 

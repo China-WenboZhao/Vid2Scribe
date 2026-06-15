@@ -5,7 +5,7 @@ import { join, basename } from 'path'
 import Database from 'better-sqlite3'
 import {
   addJob, getAllJobs, getJob, updateJobState, updateTitle,
-  deleteJob, getRunningJobs,
+  deleteJob, getRunningJobs, updateStagePct,
 } from './db'
 import { SidecarManager } from './sidecar'
 import type { SidecarEvent, AppSettings } from '../renderer/types'
@@ -309,6 +309,8 @@ export function forwardSidecarEvents(
     applyNotesChunk(event.jobId, event.chunk)
   } else if (event.type === 'notes_done' && event.notesPath) {
     applyNotesDone(db, event.jobId, event.notesPath)
+  } else if (event.type === 'progress' && event.pct !== undefined) {
+    updateStagePct(db, event.jobId, event.pct)
   }
   win.webContents.send('job:event', event)
 }

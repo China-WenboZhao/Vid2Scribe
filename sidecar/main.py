@@ -11,6 +11,7 @@ Protocol:
   stdout -> JSON events (one per line):
     {"type": "stage_start",  "jobId": "...", "stage": "..."}
     {"type": "title",        "jobId": "...", "title": "..."}
+    {"type": "progress",     "jobId": "...", "stage": "...", "pct": 0-100, "detail": "..."}
     {"type": "done",         "jobId": "...", "keyframes": [...]}
     {"type": "notes_chunk",  "jobId": "...", "chunk": "..."}
     {"type": "notes_done",   "jobId": "...", "notesPath": "..."}
@@ -51,12 +52,16 @@ def handle_start(job_id: str, url: str, work_dir: str, stop_events: dict) -> Non
     def on_title(jid: str, title: str) -> None:
         emit({"type": "title", "jobId": jid, "title": title})
 
+    def on_progress(jid: str, stage: str, pct: int, detail: str) -> None:
+        emit({"type": "progress", "jobId": jid, "stage": stage, "pct": pct, "detail": detail})
+
     def run() -> None:
         try:
             run_extraction(
                 job_id, url, on_stage,
                 stop_event=stop,
                 on_title=on_title,
+                on_progress=on_progress,
                 work_dir=work_path,
             )
             if not stop.is_set():

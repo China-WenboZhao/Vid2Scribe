@@ -8,7 +8,7 @@ const makeJob = (state: Job['state']): Job => ({
   id: Math.random().toString(),
   url: 'https://a.com', title: 'Test',
   state, currentStage: null, completedStages: [], keyframes: [],
-  queuePosition: null, createdAt: Date.now(), updatedAt: Date.now(), errorMessage: null, notesPath: null,
+  queuePosition: null, createdAt: Date.now(), updatedAt: Date.now(), errorMessage: null, notesPath: null, stagePct: 0,
 })
 
 beforeEach(() => {

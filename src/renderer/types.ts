@@ -26,13 +26,14 @@ export interface Job {
   updatedAt: number
   errorMessage: string | null
   notesPath: string | null     // absolute path to notes.md, null until generated
+  stagePct: number             // 0-100, progress within current stage
 }
 
 export type FilterTab = 'all' | 'active' | 'queued' | 'done'
 
 // IPC event emitted by Python sidecar
 export interface SidecarEvent {
-  type: 'stage_start' | 'error' | 'done' | 'title' | 'notes_chunk' | 'notes_done'
+  type: 'stage_start' | 'error' | 'done' | 'title' | 'notes_chunk' | 'notes_done' | 'progress'
   jobId: string
   stage?: Stage
   message?: string
@@ -40,6 +41,8 @@ export interface SidecarEvent {
   keyframes?: string[]
   chunk?: string
   notesPath?: string
+  pct?: number
+  detail?: string
 }
 
 // Commands sent TO the sidecar via stdin

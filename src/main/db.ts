@@ -18,7 +18,8 @@ export function createDb(dbPath: string): Database.Database {
       created_at      INTEGER NOT NULL,
       updated_at      INTEGER NOT NULL,
       error_message   TEXT,
-      notes_path      TEXT
+      notes_path      TEXT,
+      stage_pct       INTEGER NOT NULL DEFAULT 0
     );
   `)
   return db
@@ -38,6 +39,7 @@ function rowToJob(row: Record<string, unknown>): Job {
     updatedAt: row.updated_at as number,
     errorMessage: (row.error_message as string | null) ?? null,
     notesPath: (row.notes_path as string | null) ?? null,
+    stagePct: (row.stage_pct as number) ?? 0,
   }
 }
 
@@ -47,8 +49,8 @@ export function addJob(db: Database.Database, input: { url: string; title: strin
   const maxPos = (db.prepare('SELECT MAX(queue_position) as m FROM jobs WHERE state = ?').get('queued') as { m: number | null }).m
   const position = (maxPos ?? 0) + 1
   db.prepare(`
-    INSERT INTO jobs (id, url, title, state, completed_stages, keyframes, queue_position, created_at, updated_at)
-    VALUES (?, ?, ?, 'queued', '[]', '[]', ?, ?, ?)
+    INSERT INTO jobs (id, url, title, state, completed_stages, keyframes, queue_position, created_at, updated_at, stage_pct)
+    VALUES (?, ?, ?, 'queued', '[]', '[]', ?, ?, ?, 0)
   `).run(id, input.url, input.title, position, now, now)
   return getJob(db, id)!
 }
@@ -128,4 +130,8 @@ export function updateNotesPath(db: Database.Database, id: string, notesPath: st
 
 export function deleteJob(db: Database.Database, id: string): void {
   db.prepare('DELETE FROM jobs WHERE id = ?').run(id)
+}
+
+export function updateStagePct(db: Database.Database, id: string, pct: number): void {
+  db.prepare(`UPDATE jobs SET stage_pct = ?, updated_at = ? WHERE id = ?`).run(pct, Date.now(), id)
 }
