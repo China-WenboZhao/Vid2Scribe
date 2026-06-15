@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Job, SidecarEvent } from '../renderer/types'
+import type { Job, SidecarEvent, AppSettings } from '../renderer/types'
 
 contextBridge.exposeInMainWorld('vid2scribe', {
   // Job management
@@ -42,4 +42,10 @@ contextBridge.exposeInMainWorld('vid2scribe', {
     ipcRenderer.invoke('notes:exportBulk', jobIds, targetDir),
   openDirectoryDialog: (): Promise<string | null> =>
     ipcRenderer.invoke('dialog:openDirectory'),
+
+  // Settings
+  readSettings: (): Promise<AppSettings> =>
+    ipcRenderer.invoke('settings:read'),
+  writeSettings: (settings: AppSettings): Promise<void> =>
+    ipcRenderer.invoke('settings:write', settings),
 })

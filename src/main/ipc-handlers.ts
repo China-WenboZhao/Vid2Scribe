@@ -8,7 +8,8 @@ import {
   deleteJob, getRunningJobs,
 } from './db'
 import { SidecarManager } from './sidecar'
-import type { SidecarEvent } from '../renderer/types'
+import type { SidecarEvent, AppSettings } from '../renderer/types'
+import { readSettings, writeSettings } from './settings'
 import { confirmSlides, getVideoPath } from './slides'
 import { applyNotesDone, applyNotesChunk } from './notes'
 import { readNotes, saveNotes, exportMarkdown } from './export'
@@ -20,7 +21,8 @@ function getWorkDir(jobId: string): string {
 export function registerIpcHandlers(
   db: Database.Database,
   _win: BrowserWindow,
-  sidecar: SidecarManager
+  sidecar: SidecarManager,
+  settingsPath: string
 ): void {
   ipcMain.handle('jobs:getAll', () => getAllJobs(db))
 
@@ -120,9 +122,13 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle('notes:exportMd', async (_e, notesPath: string, defaultName: string) => {
+    const settings = readSettings(settingsPath)
+    const defaultPath = settings.exportDirectory
+      ? join(settings.exportDirectory, defaultName)
+      : defaultName
     const { filePath } = await dialog.showSaveDialog({
       title: 'Export Notes as Markdown',
-      defaultPath: defaultName,
+      defaultPath,
       filters: [{ name: 'Markdown', extensions: ['md'] }],
     })
     if (!filePath) return null
@@ -136,9 +142,14 @@ export function registerIpcHandlers(
     const content = readNotes(notesPath)
     if (!content) throw new Error('No notes to export')
 
+    const settings = readSettings(settingsPath)
+    const safeTitle = title.replace(/[^a-zA-Z0-9 ]/g, '') + '.pdf'
+    const defaultPath = settings.exportDirectory
+      ? join(settings.exportDirectory, safeTitle)
+      : safeTitle
     const { filePath } = await dialog.showSaveDialog({
       title: 'Export Notes as PDF',
-      defaultPath: title.replace(/[^a-zA-Z0-9 ]/g, '') + '.pdf',
+      defaultPath,
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     })
     if (!filePath) return null
@@ -211,6 +222,19 @@ export function registerIpcHandlers(
     })
     return canceled ? null : filePaths[0]
   })
+
+  ipcMain.handle('settings:read', () => {
+    return readSettings(settingsPath)
+  })
+
+  ipcMain.handle('settings:write', (_e, settings: AppSettings) => {
+    writeSettings(settingsPath, settings)
+    const keys: Record<string, string> = {}
+    if (settings.apiKeys.anthropic) keys['ANTHROPIC_API_KEY'] = settings.apiKeys.anthropic
+    if (settings.apiKeys.openai) keys['OPENAI_API_KEY'] = settings.apiKeys.openai
+    if (settings.apiKeys.openrouter) keys['OPENROUTER_API_KEY'] = settings.apiKeys.openrouter
+    sidecar.setApiKeys(keys)
+  })
 }
 
 export function resumeRunningJobs(db: Database.Database, sidecar: SidecarManager): void {
@@ -228,7 +252,9 @@ export function resumeRunningJobs(db: Database.Database, sidecar: SidecarManager
 export function forwardSidecarEvents(
   win: BrowserWindow,
   db: Database.Database,
-  event: SidecarEvent
+  event: SidecarEvent,
+  sidecar: SidecarManager,
+  settingsPath: string
 ): void {
   if (event.type === 'stage_start' && event.stage) {
     const job = getJob(db, event.jobId)
@@ -245,11 +271,31 @@ export function forwardSidecarEvents(
   } else if (event.type === 'title' && event.title) {
     updateTitle(db, event.jobId, event.title)
   } else if (event.type === 'done') {
-    updateJobState(db, event.jobId, {
-      state: 'needs_review',
-      currentStage: null,
-      keyframes: event.keyframes ?? [],
-    })
+    const settings = readSettings(settingsPath)
+    if (settings.skipSlidesReview) {
+      const job = getJob(db, event.jobId)
+      if (job) {
+        updateJobState(db, event.jobId, {
+          state: 'generating',
+          currentStage: 'generate',
+          keyframes: event.keyframes ?? [],
+        })
+        const workDir = getWorkDir(event.jobId)
+        sidecar.send({
+          type: 'generate_notes',
+          jobId: event.jobId,
+          workDir,
+          title: job.title,
+          keyframes: event.keyframes ?? [],
+        })
+      }
+    } else {
+      updateJobState(db, event.jobId, {
+        state: 'needs_review',
+        currentStage: null,
+        keyframes: event.keyframes ?? [],
+      })
+    }
   } else if (event.type === 'error') {
     const errJob = getJob(db, event.jobId)
     // Jobs that error during notes generation return to needs_review

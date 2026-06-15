@@ -5,6 +5,7 @@ import { createDb } from './db'
 import { SidecarManager } from './sidecar'
 import { registerIpcHandlers, forwardSidecarEvents, resumeRunningJobs } from './ipc-handlers'
 import { registerFileProtocol } from './protocol'
+import { readSettings } from './settings'
 
 let win: BrowserWindow
 let db: Database.Database
@@ -37,18 +38,24 @@ app.whenReady().then(() => {
   registerFileProtocol()
 
   const dbPath = join(app.getPath('userData'), 'vid2scribe.db')
+  const settingsPath = join(app.getPath('userData'), 'settings.json')
   db = createDb(dbPath)
 
+  const initialSettings = readSettings(settingsPath)
+  const initialKeys: Record<string, string> = {}
+  if (initialSettings.apiKeys.anthropic) initialKeys['ANTHROPIC_API_KEY'] = initialSettings.apiKeys.anthropic
+  if (initialSettings.apiKeys.openai) initialKeys['OPENAI_API_KEY'] = initialSettings.apiKeys.openai
+  if (initialSettings.apiKeys.openrouter) initialKeys['OPENROUTER_API_KEY'] = initialSettings.apiKeys.openrouter
+
   sidecar = new SidecarManager((event) => {
-    if (win) forwardSidecarEvents(win, db, event)
+    if (win) forwardSidecarEvents(win, db, event, sidecar, settingsPath)
   })
   sidecar.setDb(db)
+  sidecar.setApiKeys(initialKeys)
   sidecar.start()
 
   createWindow()
-  registerIpcHandlers(db, win, sidecar)
-
-  // Resume any jobs that were running when the app last closed
+  registerIpcHandlers(db, win, sidecar, settingsPath)
   resumeRunningJobs(db, sidecar)
 })
 

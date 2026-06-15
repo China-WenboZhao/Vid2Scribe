@@ -1,4 +1,4 @@
-import type { Job, SidecarEvent } from './types'
+import type { Job, SidecarEvent, AppSettings } from './types'
 
 declare global {
   interface Window {
@@ -22,6 +22,9 @@ declare global {
       exportPdf: (jobId: string, title: string) => Promise<string | null>
       exportBulk: (jobIds: string[], targetDir: string) => Promise<{ jobId: string; path: string }[]>
       openDirectoryDialog: () => Promise<string | null>
+      // Settings
+      readSettings: () => Promise<AppSettings>
+      writeSettings: (settings: AppSettings) => Promise<void>
     }
   }
 }

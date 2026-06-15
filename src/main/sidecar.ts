@@ -37,6 +37,7 @@ export class SidecarManager {
   private proc: ChildProcess | null = null
   private onEvent: (event: SidecarEvent) => void
   private db: Database.Database | null = null
+  private apiKeys: Record<string, string> = {}
 
   constructor(onEvent: (event: SidecarEvent) => void) {
     this.onEvent = onEvent
@@ -46,10 +47,13 @@ export class SidecarManager {
     this.db = db
   }
 
+  setApiKeys(keys: Record<string, string>): void {
+    this.apiKeys = { ...keys }
+  }
+
   start(): void {
     if (this.proc) return
 
-    // Find the venv Python by running the python_env detector
     let venvPython = process.env.VENV_PYTHON || ''
     if (!venvPython) {
       try {
@@ -63,7 +67,11 @@ export class SidecarManager {
 
     this.proc = spawn(pythonBin, [getSidecarPath()], {
       stdio: ['pipe', 'pipe', 'inherit'],
-      env: { ...process.env, VENV_PYTHON: venvPython },
+      env: {
+        ...process.env,
+        VENV_PYTHON: venvPython,
+        ...this.apiKeys,
+      },
     })
 
     const rl = readline.createInterface({ input: this.proc.stdout! })
