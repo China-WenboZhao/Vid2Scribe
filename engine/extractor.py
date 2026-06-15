@@ -1,20 +1,7 @@
-"""Real lazy_ocr pipeline wrapper.
+"""Pipeline orchestrator — replaces the lazy_ocr black-box wrapper.
 
-Stages (in order):
-  download    yt-dlp fetch
-  preprocess  ffprobe + ffmpeg frame sampling
-  extract     ResNet-34 classify → CNN group → OCR+pHash merge → emit keyframes
-
-Each stage emits a stage event before starting. Completed stages are written
-to a checkpoint file in `work_dir` so the pipeline can resume from where it
-stopped.
-
-This module exposes `run_extraction()` with the same signature as the Plan 1
-stub, plus optional `on_title` and `work_dir` kwargs for Plan 2 additions.
-
-The internal `_run_lazy_ocr()` function is a thin wrapper around
-`LazyOcrExtractor.extract()` — it is a separate function so tests can patch
-it without patching the entire extractor module.
+Coordinates the three pipeline stages with checkpointing and stop-event
+forwarding. Each stage handles its own resume logic internally.
 """
 from __future__ import annotations
 
@@ -22,45 +9,10 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional
 
-from engine.checkpoint import (
-    CheckpointData,
-    mark_stage_complete,
-    read_checkpoint,
-    write_checkpoint,
-)
-
-# Lazy import — only resolved when _run_lazy_ocr() is actually called,
-# so the module can be imported even if lazy_ocr deps are not installed.
-
-
-def _ensure_lazy_ocr_on_path() -> None:
-    """Add vendor/video2slides to sys.path so lazy_ocr can be imported."""
-    import sys
-    repo_root = Path(__file__).parent.parent
-    candidates = [
-        repo_root / "vendor" / "video2slides",
-        repo_root.parent / "video2slides",
-    ]
-    for candidate in candidates:
-        if candidate.exists() and str(candidate) not in sys.path:
-            sys.path.insert(0, str(candidate))
-            break
-
-
-def _run_lazy_ocr(url: str, work_dir: Path):
-    """Run LazyOcrExtractor and return an ExtractionResult.
-
-    This is a separate function so tests can patch it cleanly.
-    """
-    _ensure_lazy_ocr_on_path()
-    from algorithms.lazy_ocr import LazyOcrConfig, LazyOcrExtractor
-
-    config = LazyOcrConfig(extract_keyframes=True)
-    extractor = LazyOcrExtractor(config)
-    return extractor.extract(url, out_dir=work_dir)
-
-
-PIPELINE_STAGES = ["download", "preprocess", "extract"]
+from engine.pipeline.download import run_download
+from engine.pipeline.extract import run_extract
+from engine.pipeline.preprocess import run_preprocess
+from engine.pipeline.stop_queue import StopQueue
 
 
 def run_extraction(
@@ -69,18 +21,13 @@ def run_extraction(
     on_stage: Callable[[str, str], None],
     stop_event: Optional[threading.Event] = None,
     on_title: Optional[Callable[[str, str], None]] = None,
+    on_progress: Optional[Callable[[str, str, int, str], None]] = None,
     work_dir: Optional[Path] = None,
 ) -> None:
-    """Run the full extraction pipeline for one job.
+    """Orchestrate all three pipeline stages.
 
-    Args:
-        job_id:     Identifier forwarded in all events.
-        url:        YouTube or other yt-dlp-supported URL.
-        on_stage:   Called with (job_id, stage_name) as each stage starts.
-        stop_event: If set, pipeline halts before the next stage boundary.
-        on_title:   Called with (job_id, title) once the video title is known.
-        work_dir:   Persistent directory for this job. If None, a temp dir
-                    is created (no resume possible without a checkpoint).
+    Compatible with the original extractor.py signature.
+    stop_event (threading.Event) is wrapped in a StopQueue for de-duplication.
     """
     import tempfile
     cleanup_dir: Optional[Path] = None
@@ -91,68 +38,54 @@ def run_extraction(
 
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    # Load or create checkpoint
-    cp = read_checkpoint(work_dir)
-    if cp is None:
-        cp = CheckpointData(
-            job_id=job_id,
-            url=url,
-            completed_stages=[],
-            current_stage=PIPELINE_STAGES[0],
-            title=None,
-            keyframes=[],
-        )
-        write_checkpoint(work_dir, cp)
+    # Wrap threading.Event in StopQueue (idempotent; None-safe)
+    stop: Optional[StopQueue] = None
+    if stop_event is not None:
+        stop = StopQueue()
+        if stop_event.is_set():
+            stop.set()
+        # Bridge: forward future sets from threading.Event to StopQueue
+        def _bridge() -> None:
+            stop_event.wait()
+            stop.set()
+        threading.Thread(target=_bridge, daemon=True).start()
 
-    completed = set(cp.completed_stages)
+    _progress = on_progress or (lambda jid, s, pct, d: None)
 
     try:
-        # lazy_ocr runs all three stages (download + preprocess + extract)
-        # internally as one blocking call. We emit stage events before we
-        # start each logical stage, check stop_event at boundaries, and use
-        # the checkpoint to skip stages already done.
+        # Stage 1: Download
+        video_path = run_download(
+            work_dir=work_dir,
+            url=url,
+            job_id=job_id,
+            on_stage=on_stage,
+            on_title=on_title,
+            stop=stop,
+        )
 
-        # Emit download stage start (if not already done)
-        if "download" not in completed:
-            if stop_event and stop_event.is_set():
-                return
-            on_stage(job_id, "download")
+        # Stage 2: Preprocess
+        groups = run_preprocess(
+            work_dir=work_dir,
+            video_path=video_path,
+            job_id=job_id,
+            on_stage=on_stage,
+            on_progress=_progress,
+            stop=stop,
+        )
 
-        if "preprocess" not in completed:
-            if stop_event and stop_event.is_set():
-                return
-            on_stage(job_id, "preprocess")
+        # Stage 3: Extract
+        run_extract(
+            work_dir=work_dir,
+            video_path=video_path,
+            job_id=job_id,
+            groups=groups,
+            on_stage=on_stage,
+            on_progress=_progress,
+            stop=stop,
+        )
 
-        if "extract" not in completed:
-            if stop_event and stop_event.is_set():
-                return
-            on_stage(job_id, "extract")
-
-            # Run the full lazy_ocr pipeline.
-            # NOTE: lazy_ocr is batch — it downloads + preprocesses + extracts
-            # internally. We cannot interrupt mid-stage. The stop_event is only
-            # checked at stage boundaries (above). Once _run_lazy_ocr starts,
-            # it runs to completion.
-            result = _run_lazy_ocr(url, work_dir)
-
-            # Extract title from yt-dlp metadata if available
-            title = result.metadata.get("title") or result.metadata.get("yt_title")
-            if title and on_title:
-                on_title(job_id, str(title))
-
-            # Write keyframe paths to checkpoint
-            keyframes = [str(p) for p in result.keyframes if Path(p).exists()]
-            cp = read_checkpoint(work_dir) or cp
-            cp.title = title
-            cp.keyframes = keyframes
-            write_checkpoint(work_dir, cp)
-
-            # Write all three completed stages atomically in one checkpoint update
-            cp = read_checkpoint(work_dir) or cp
-            cp.completed_stages = list({"download", "preprocess", "extract"} | set(cp.completed_stages))
-            cp.current_stage = None
-            write_checkpoint(work_dir, cp)
-
+    except StopIteration:
+        pass  # Clean stop — not an error
     finally:
         if cleanup_dir is not None:
             import shutil

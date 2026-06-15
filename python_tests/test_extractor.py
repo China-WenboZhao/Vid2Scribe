@@ -1,21 +1,14 @@
-"""Tests for the real extractor wrapper.
-
-These tests mock lazy_ocr so they don't require the actual model or a
-real video URL — they verify the wrapping logic: stage events, checkpoint
-writes, stop_event handling, and title extraction.
-"""
+"""Tests for the new pipeline-based extractor orchestrator."""
 from __future__ import annotations
 
 import sys
-import tempfile
+import threading
 from pathlib import Path
-from unittest.mock import MagicMock, patch
-
+from unittest.mock import patch
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from engine.checkpoint import CheckpointData, read_checkpoint
 from engine.extractor import run_extraction
 
 
@@ -24,94 +17,77 @@ def work_dir(tmp_path):
     return tmp_path
 
 
-def _make_mock_result(timestamps=None, keyframes=None, title="Test Video"):
-    result = MagicMock()
-    result.timestamps = timestamps or [1.0, 5.0, 10.0]
-    result.keyframes = keyframes or []
-    result.metadata = {"title": title}
-    return result
+def _noop_stage(jid, s): pass
+def _noop_progress(jid, s, pct, d): pass
 
 
-def test_stage_events_emitted(work_dir):
-    """on_stage is called for each pipeline stage."""
-    events = []
+def test_run_extraction_calls_all_three_stages(work_dir):
+    with patch("engine.extractor.run_download") as mock_dl, \
+         patch("engine.extractor.run_preprocess") as mock_pre, \
+         patch("engine.extractor.run_extract") as mock_ext:
+        mock_dl.return_value = work_dir / "video.mp4"
+        mock_pre.return_value = []
+        mock_ext.return_value = []
+        run_extraction("job-1", "https://example.com", _noop_stage, work_dir=work_dir)
 
-    with patch("engine.extractor._run_lazy_ocr") as mock_run:
-        mock_run.return_value = _make_mock_result()
-        run_extraction("job-1", "https://example.com", lambda jid, s: events.append(s), work_dir=work_dir)
-
-    assert "download" in events
-    assert "preprocess" in events
-    assert "extract" in events
-
-
-def test_checkpoint_written_after_each_stage(work_dir):
-    """Checkpoint file is created and updated as stages complete."""
-    with patch("engine.extractor._run_lazy_ocr") as mock_run:
-        mock_run.return_value = _make_mock_result()
-        run_extraction("job-1", "https://example.com", lambda jid, s: None, work_dir=work_dir)
-
-    cp = read_checkpoint(work_dir)
-    assert cp is not None
-    assert "extract" in cp.completed_stages
+    assert mock_dl.called
+    assert mock_pre.called
+    assert mock_ext.called
 
 
-def test_stop_event_halts_before_next_stage(work_dir):
-    """If stop_event is set during a stage, subsequent stages are skipped."""
-    import threading
-    stop = threading.Event()
-    events = []
+def test_run_extraction_forwards_stop_event(work_dir):
+    stop_event = threading.Event()
+    stop_event.set()
 
-    def on_stage(jid, stage):
-        events.append(stage)
-        if stage == "download":
-            stop.set()
+    stops_received = []
 
-    with patch("engine.extractor._run_lazy_ocr") as mock_run:
-        mock_run.return_value = _make_mock_result()
-        run_extraction("job-1", "https://example.com", on_stage, stop_event=stop, work_dir=work_dir)
+    def mock_dl(**kwargs):
+        stops_received.append(kwargs.get("stop"))
+        raise StopIteration("stopped")
 
-    assert "download" in events
-    assert "extract" not in events
+    with patch("engine.extractor.run_download", side_effect=mock_dl):
+        run_extraction("job-1", "https://example.com", _noop_stage,
+                       stop_event=stop_event, work_dir=work_dir)
 
-
-def test_title_event_emitted(work_dir):
-    """A title event is emitted once the title is known (after download)."""
-    title_events = []
-
-    def on_stage(jid, stage):
-        pass
-
-    with patch("engine.extractor._run_lazy_ocr") as mock_run:
-        mock_run.return_value = _make_mock_result(title="CS229 Lecture 1")
-        run_extraction(
-            "job-1", "https://example.com", on_stage,
-            on_title=lambda jid, t: title_events.append(t),
-            work_dir=work_dir,
-        )
-
-    assert "CS229 Lecture 1" in title_events
+    assert len(stops_received) == 1
+    assert stops_received[0] is not None  # StopQueue was created and passed
 
 
-def test_resume_skips_completed_stages(work_dir):
-    """If checkpoint shows download already done, download stage is skipped."""
-    from engine.checkpoint import CheckpointData, write_checkpoint
-    cp = CheckpointData(
-        job_id="job-1",
-        url="https://example.com",
-        completed_stages=["download"],
-        current_stage="preprocess",
-        title="My Video",
-        keyframes=[],
-    )
-    write_checkpoint(work_dir, cp)
+def test_run_extraction_forwards_title_callback(work_dir):
+    titles = []
 
-    events = []
+    def mock_dl(**kwargs):
+        if kwargs.get("on_title"):
+            kwargs["on_title"]("job-1", "CS229 Lecture 1")
+        return work_dir / "video.mp4"
 
-    with patch("engine.extractor._run_lazy_ocr") as mock_run:
-        mock_run.return_value = _make_mock_result()
-        run_extraction("job-1", "https://example.com", lambda jid, s: events.append(s), work_dir=work_dir)
+    with patch("engine.extractor.run_download", side_effect=mock_dl), \
+         patch("engine.extractor.run_preprocess", return_value=[]), \
+         patch("engine.extractor.run_extract", return_value=[]):
+        run_extraction("job-1", "https://example.com", _noop_stage,
+                       on_title=lambda jid, t: titles.append(t),
+                       work_dir=work_dir)
 
-    assert "download" not in events
-    assert "preprocess" in events
-    assert "extract" in events
+    assert "CS229 Lecture 1" in titles
+
+
+def test_run_extraction_handles_stop_iteration_gracefully(work_dir):
+    """StopIteration from any stage should not propagate as exception."""
+    with patch("engine.extractor.run_download", side_effect=StopIteration("stopped")):
+        # Should NOT raise
+        run_extraction("job-1", "https://example.com", _noop_stage, work_dir=work_dir)
+
+
+def test_run_extraction_passes_work_dir_to_stages(work_dir):
+    received_dirs = []
+
+    def mock_dl(**kwargs):
+        received_dirs.append(kwargs.get("work_dir"))
+        return work_dir / "video.mp4"
+
+    with patch("engine.extractor.run_download", side_effect=mock_dl), \
+         patch("engine.extractor.run_preprocess", return_value=[]), \
+         patch("engine.extractor.run_extract", return_value=[]):
+        run_extraction("job-1", "https://example.com", _noop_stage, work_dir=work_dir)
+
+    assert received_dirs[0] == work_dir
