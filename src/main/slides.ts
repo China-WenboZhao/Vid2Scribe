@@ -1,13 +1,27 @@
 import { join } from 'path'
-import { existsSync } from 'fs'
+import { existsSync, readdirSync, unlinkSync } from 'fs'
 import Database from 'better-sqlite3'
 import { updateJobState } from './db'
 
 export function confirmSlides(
   db: Database.Database,
   jobId: string,
-  keyframes: string[]
+  keyframes: string[],
+  workDir: string,
 ): void {
+  // Delete any slide PNGs in workDir that the user removed during review.
+  const confirmed = new Set(keyframes)
+  try {
+    const slideFiles = readdirSync(workDir)
+      .filter(f => f.startsWith('slide_') && f.endsWith('.png'))
+      .map(f => join(workDir, f))
+    for (const p of slideFiles) {
+      if (!confirmed.has(p)) {
+        try { unlinkSync(p) } catch { /* best-effort */ }
+      }
+    }
+  } catch { /* workDir missing or unreadable — skip deletion */ }
+
   updateJobState(db, jobId, {
     state: 'generating',
     keyframes,

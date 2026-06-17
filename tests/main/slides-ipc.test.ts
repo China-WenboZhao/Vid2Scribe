@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import Database from 'better-sqlite3'
 import { createDb, addJob, updateJobState, getJob } from '../../src/main/db'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 
@@ -27,7 +27,7 @@ describe('confirmSlides', () => {
     updateJobState(db, job.id, { state: 'needs_review', keyframes: ['/tmp/s1.png', '/tmp/s2.png', '/tmp/s3.png'] })
 
     const confirmed = ['/tmp/s1.png', '/tmp/s3.png']
-    confirmSlides(db, job.id, confirmed)
+    confirmSlides(db, job.id, confirmed, tmpDir)
 
     const updated = getJob(db, job.id)!
     expect(updated.state).toBe('generating')
@@ -39,8 +39,40 @@ describe('confirmSlides', () => {
     const job = addJob(db, { url: 'https://a.com', title: 'A' })
     updateJobState(db, job.id, { state: 'needs_review', keyframes: ['/s1.png', '/s2.png', '/s3.png'] })
 
-    confirmSlides(db, job.id, ['/s3.png', '/s1.png'])
+    confirmSlides(db, job.id, ['/s3.png', '/s1.png'], tmpDir)
     expect(getJob(db, job.id)!.keyframes).toEqual(['/s3.png', '/s1.png'])
+  })
+
+  it('deletes slide PNGs not in the confirmed list', () => {
+    const s1 = join(tmpDir, 'slide_000_1.00s.png')
+    const s2 = join(tmpDir, 'slide_001_2.00s.png')
+    const s3 = join(tmpDir, 'slide_002_3.00s.png')
+    writeFileSync(s1, 'png')
+    writeFileSync(s2, 'png')
+    writeFileSync(s3, 'png')
+
+    const job = addJob(db, { url: 'https://a.com', title: 'A' })
+    updateJobState(db, job.id, { state: 'needs_review', keyframes: [s1, s2, s3] })
+
+    confirmSlides(db, job.id, [s1, s3], tmpDir)
+
+    expect(existsSync(s1)).toBe(true)
+    expect(existsSync(s2)).toBe(false)  // deleted — user removed it
+    expect(existsSync(s3)).toBe(true)
+  })
+
+  it('deletes user-captured slides (slide_x_) not in confirmed list', () => {
+    const s1 = join(tmpDir, 'slide_000_1.00s.png')
+    const captured = join(tmpDir, 'slide_x_5.00s.png')
+    writeFileSync(s1, 'png')
+    writeFileSync(captured, 'png')
+
+    const job = addJob(db, { url: 'https://a.com', title: 'A' })
+    updateJobState(db, job.id, { state: 'needs_review', keyframes: [s1, captured] })
+
+    confirmSlides(db, job.id, [s1], tmpDir)
+
+    expect(existsSync(captured)).toBe(false)  // explicitly removed by user
   })
 })
 

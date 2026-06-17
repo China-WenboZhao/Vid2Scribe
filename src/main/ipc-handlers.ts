@@ -73,7 +73,7 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle('slides:confirm', (_e, jobId: string, keyframes: string[]) => {
-    confirmSlides(db, jobId, keyframes)
+    confirmSlides(db, jobId, keyframes, getWorkDir(jobId))
     return getJob(db, jobId)
   })
 
