@@ -12,7 +12,7 @@ interface Props {
 
 function statusText(job: Job): React.ReactNode {
   if (job.state === 'queued')       return <span style={{ color: 'var(--color-text-disabled)', fontSize: 10 }}>#{job.queuePosition} in queue</span>
-  if (job.state === 'paused')       return <span style={{ color: 'var(--color-text-disabled)', fontSize: 10 }}>⏸ Paused</span>
+  if (job.state === 'paused')       return <span style={{ color: 'var(--color-text-disabled)', fontSize: 10 }}>▶ Paused</span>
   if (job.state === 'needs_review') return <span style={{ color: 'var(--color-warning)', fontSize: 10 }}>✎ Review slides</span>
   if (job.state === 'done')         return <span style={{ color: 'var(--color-success)', fontSize: 10 }}>✓ Done</span>
   return null
