@@ -31,7 +31,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
   const { selectedJobId, setSelectedJobId, setJobs } = useJobsStore()
   const isSelected = selectedJobId === job.id
   const action = quickAction(job)
-  const showPipeline = ['running', 'paused'].includes(job.state)
+  const showPipeline = ['running', 'paused', 'generating', 'needs_review'].includes(job.state)
   const [hovered, setHovered] = React.useState(false)
 
   const handleAction = async (e: React.MouseEvent) => {
@@ -82,10 +82,8 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
         <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {job.title}
         </div>
-        {showPipeline
-          ? <PipelineBar completedStages={job.completedStages} currentStage={job.currentStage} stagePct={job.stagePct} />
-          : <div style={{ marginTop: 2 }}>{statusText(job)}</div>
-        }
+        {showPipeline && <PipelineBar completedStages={job.completedStages} currentStage={job.currentStage} stagePct={job.stagePct} />}
+        {statusText(job) && <div style={{ marginTop: 2 }}>{statusText(job)}</div>}
       </div>
 
       {/* Quick action */}
