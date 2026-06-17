@@ -1,10 +1,27 @@
 import React from 'react'
 import type { Job } from '../../types'
+import { useJobsStore } from '../../store/jobs'
 
 interface Props { job: Job }
 
 export function SpinnerView({ job }: Props) {
+  const { setJobs } = useJobsStore()
   const isPurple = job.currentStage === 'generate' || job.state === 'generating'
+
+  const handlePause = async () => {
+    await window.vid2scribe.pauseJob(job.id)
+    window.vid2scribe.getJobs().then(setJobs)
+  }
+
+  const handleResume = async () => {
+    await window.vid2scribe.resumeJob(job.id)
+    window.vid2scribe.getJobs().then(setJobs)
+  }
+
+  const handleDelete = async () => {
+    await window.vid2scribe.deleteJob(job.id)
+    window.vid2scribe.getJobs().then(setJobs)
+  }
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, background: 'var(--color-surface)' }}>
@@ -29,7 +46,7 @@ export function SpinnerView({ job }: Props) {
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
         {job.state === 'running' && (
           <button
-            onClick={() => window.vid2scribe.pauseJob(job.id)}
+            onClick={handlePause}
             style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-2)', color: 'var(--color-text-secondary)', border: 'none', cursor: 'pointer' }}
           >
             ⏸ Pause
@@ -37,14 +54,14 @@ export function SpinnerView({ job }: Props) {
         )}
         {job.state === 'paused' && (
           <button
-            onClick={() => window.vid2scribe.resumeJob(job.id)}
+            onClick={handleResume}
             style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-accent)', color: 'white', border: 'none', cursor: 'pointer' }}
           >
             ▶ Resume
           </button>
         )}
         <button
-          onClick={() => window.vid2scribe.deleteJob(job.id)}
+          onClick={handleDelete}
           style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-2)', color: 'var(--color-danger)', border: 'none', cursor: 'pointer' }}
         >
           🗑 Delete
