@@ -67,7 +67,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
         style={{
           width: bulkMode || hovered || checked ? 16 : 0,
           height: 16, borderRadius: 4, flexShrink: 0, overflow: 'hidden',
-          border: `1.5px solid ${checked ? 'var(--color-accent)' : 'var(--color-border-2)'}`,
+          border: bulkMode || hovered || checked ? `1.5px solid ${checked ? 'var(--color-accent)' : 'var(--color-border-2)'}` : 'none',
           background: checked ? 'var(--color-accent)' : 'transparent',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           transition: 'width 0.1s',
