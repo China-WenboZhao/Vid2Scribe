@@ -13,8 +13,11 @@ from typing import Callable, Optional
 from .checkpoint import (
     load_checkpoint,
     mark_stage_done,
+    update_preprocess_classify_done,
     update_preprocess_progress,
+    update_preprocess_sampling_done,
 )
+from .feature_store import FeatureStore
 from .stop_queue import StopQueue
 from .video_utils import ffprobe_duration, frame_timestamp, sample_frames
 
@@ -55,12 +58,15 @@ def _classify_frames(
     sample_seconds: float,
     stop: Optional[StopQueue] = None,
     on_progress: Optional[Callable] = None,
+    on_checkpoint: Optional[Callable] = None,
     job_id: str = "",
     already_classified: int = 0,
 ) -> tuple[list[_Frame], list[str]]:
     """Classify frames with ResNet-34. Returns (kept_frames, class_labels).
 
-    Checks stop after every frame. Reports progress every CHECKPOINT_EVERY frames.
+    Checks stop after every frame. Saves checkpoint and reports progress every
+    CHECKPOINT_EVERY frames. on_checkpoint(kept, processed_count) is called
+    periodically to persist mid-classify state.
     already_classified: count of frames already done (for progress reporting).
     """
     import numpy as np
@@ -96,10 +102,14 @@ def _classify_frames(
             ))
 
         done = already_classified + i + 1
-        if on_progress and (i + 1) % CHECKPOINT_EVERY == 0:
+        if (i + 1) % CHECKPOINT_EVERY == 0:
             total_known = already_classified + total
-            pct = int(done / total_known * 90) if total_known > 0 else 0
-            on_progress(job_id, "preprocess", pct, f"{done}/{total_known} frames classified")
+            # pct=0 → bar shows the stage as active (indeterminate), never moves
+            # backward. detail still carries the live frame count for the log.
+            if on_progress:
+                on_progress(job_id, "preprocess", 0, f"{done}/{total_known} frames classified")
+            if on_checkpoint:
+                on_checkpoint(kept, done)
 
     return kept, classes
 
@@ -156,73 +166,125 @@ def run_preprocess(
 
     on_stage(job_id, "preprocess")
 
-    # Step 1: sample frames (idempotent)
+    # Step 1: sample frames — skip if already done
     samples_dir = work_dir / "_samples"
     samples_dir.mkdir(exist_ok=True)
-    frame_paths = sample_frames(video_path, sample_seconds, samples_dir)
-    n_sampled = len(frame_paths)
 
-    on_progress(job_id, "preprocess", 5, f"sampled {n_sampled} frames")
+    if cp.preprocess.get("sampling_done"):
+        frame_paths = sorted(samples_dir.glob("sample_*.jpg"))
+        n_sampled = len(frame_paths)
+    else:
+        frame_paths = sample_frames(video_path, sample_seconds, samples_dir)
+        n_sampled = len(frame_paths)
+        update_preprocess_sampling_done(work_dir, cp, total_frames=n_sampled)
+
+    on_progress(job_id, "preprocess", 0, f"sampled {n_sampled} frames")
 
     if StopQueue.is_stop(stop):
-        update_preprocess_progress(
-            work_dir, cp,
-            total_frames=n_sampled, sampled_frames=n_sampled,
-            classified_frames=0, kept_frames=0, groups_formed=0,
-        )
         raise StopIteration("stopped after sampling")
 
-    # Step 2: classify (resumable at frame granularity)
-    already_done = cp.preprocess.get("classified_frames", 0)
+    # Feature store persists per-frame CNN embeddings so resume groups identically.
+    feature_store = FeatureStore(work_dir).load()
 
-    if 0 < already_done < n_sampled:
-        # Partial resume: reconstruct already-kept frames from checkpoint
+    def _rebuild_kept(indices, timestamps) -> list:
+        """Reconstruct kept frames using persisted features (zeros only if absent)."""
         import numpy as np
-        indices = cp.preprocess.get("kept_frame_indices", [])
-        timestamps = cp.preprocess.get("kept_frame_timestamps", [])
-        kept_so_far = [
-            _Frame(
-                index=idx, timestamp=ts, path=frame_paths[idx],
-                cnn_feat=np.zeros(512, dtype=np.float32),
-            )
-            for idx, ts in zip(indices, timestamps)
-            if idx < len(frame_paths)
-        ]
-        remaining = frame_paths[already_done:]
-        new_kept, _ = _classify_frames(
-            remaining,
-            sample_seconds=sample_seconds,
-            stop=stop,
-            on_progress=on_progress,
-            job_id=job_id,
-            already_classified=already_done,
-        )
-        all_kept = kept_so_far + new_kept
-    else:
-        all_kept, _ = _classify_frames(
-            frame_paths,
-            sample_seconds=sample_seconds,
-            stop=stop,
-            on_progress=on_progress,
-            job_id=job_id,
-        )
+        out = []
+        for idx, ts in zip(indices, timestamps):
+            if idx >= len(frame_paths):
+                continue
+            feat = feature_store.get(idx)
+            if feat is None:
+                feat = np.zeros(512, dtype=np.float32)
+            out.append(_Frame(index=idx, timestamp=ts, path=frame_paths[idx], cnn_feat=feat))
+        return out
 
-    if StopQueue.is_stop(stop):
-        update_preprocess_progress(
+    # Step 2: classify — skip entirely if already done, else resume from saved offset
+    if cp.preprocess.get("classify_done"):
+        all_kept = _rebuild_kept(
+            cp.preprocess.get("kept_frame_indices", []),
+            cp.preprocess.get("kept_frame_timestamps", []),
+        )
+    else:
+        already_done = cp.preprocess.get("classified_frames", 0)
+
+        def _mid_classify_checkpoint(current_kept: list, processed_count: int) -> None:
+            for f in current_kept:
+                feature_store.add(f.index, f.cnn_feat)
+            feature_store.save()
+            update_preprocess_progress(
+                work_dir, cp,
+                total_frames=n_sampled, sampled_frames=n_sampled,
+                classified_frames=processed_count,
+                kept_frames=len(current_kept), groups_formed=0,
+                kept_frame_indices=[f.index for f in current_kept],
+                kept_frame_timestamps=[f.timestamp for f in current_kept],
+            )
+
+        if already_done >= n_sampled and already_done > 0:
+            # All frames were processed in a prior run that was stopped before classify_done
+            # was saved (e.g. killed during grouping). Treat as classify complete.
+            all_kept = _rebuild_kept(
+                cp.preprocess.get("kept_frame_indices", []),
+                cp.preprocess.get("kept_frame_timestamps", []),
+            )
+        elif 0 < already_done < n_sampled:
+            kept_so_far = _rebuild_kept(
+                cp.preprocess.get("kept_frame_indices", []),
+                cp.preprocess.get("kept_frame_timestamps", []),
+            )
+            remaining = frame_paths[already_done:]
+            new_kept, _ = _classify_frames(
+                remaining,
+                sample_seconds=sample_seconds,
+                stop=stop,
+                on_progress=on_progress,
+                on_checkpoint=_mid_classify_checkpoint,
+                job_id=job_id,
+                already_classified=already_done,
+            )
+            all_kept = kept_so_far + new_kept
+        else:
+            all_kept, _ = _classify_frames(
+                frame_paths,
+                sample_seconds=sample_seconds,
+                stop=stop,
+                on_progress=on_progress,
+                on_checkpoint=_mid_classify_checkpoint,
+                job_id=job_id,
+            )
+
+        if StopQueue.is_stop(stop):
+            for f in all_kept:
+                feature_store.add(f.index, f.cnn_feat)
+            feature_store.save()
+            update_preprocess_progress(
+                work_dir, cp,
+                total_frames=n_sampled, sampled_frames=n_sampled,
+                classified_frames=n_sampled,
+                kept_frames=len(all_kept), groups_formed=0,
+                kept_frame_indices=[f.index for f in all_kept],
+                kept_frame_timestamps=[f.timestamp for f in all_kept],
+            )
+            raise StopIteration("stopped during classification")
+
+        # Checkpoint 2: classify complete — persist all features, then save before grouping
+        for f in all_kept:
+            feature_store.add(f.index, f.cnn_feat)
+        feature_store.save()
+        update_preprocess_classify_done(
             work_dir, cp,
-            total_frames=n_sampled, sampled_frames=n_sampled,
-            classified_frames=len(all_kept),
-            kept_frames=len(all_kept), groups_formed=0,
+            classified_frames=n_sampled,
+            kept_frames=len(all_kept),
             kept_frame_indices=[f.index for f in all_kept],
             kept_frame_timestamps=[f.timestamp for f in all_kept],
         )
-        raise StopIteration("stopped during classification")
 
     # Step 3: CNN-cosine grouping (in-memory, fast)
     groups = _group_by_cnn_cosine(all_kept, cnn_dedup_threshold=cnn_dedup_threshold)
     n_groups = len(groups)
 
-    on_progress(job_id, "preprocess", 95,
+    on_progress(job_id, "preprocess", 0,
                 f"formed {n_groups} groups from {len(all_kept)} slide frames")
 
     update_preprocess_progress(
@@ -234,5 +296,5 @@ def run_preprocess(
         groups=[[f.index for f in g] for g in groups],
     )
     mark_stage_done(work_dir, cp, "preprocess", next_stage="extract")
-    on_progress(job_id, "preprocess", 100, "preprocess complete")
+    on_progress(job_id, "preprocess", 0, "preprocess complete")
     return groups

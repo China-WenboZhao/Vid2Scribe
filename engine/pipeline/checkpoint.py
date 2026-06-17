@@ -26,6 +26,8 @@ class PipelineCheckpoint:
     })
     preprocess: dict[str, Any] = field(default_factory=lambda: {
         "done": False,
+        "sampling_done": False,
+        "classify_done": False,
         "total_frames": 0,
         "sampled_frames": 0,
         "classified_frames": 0,
@@ -39,6 +41,7 @@ class PipelineCheckpoint:
         "done": False,
         "total_boundaries": 0,
         "boundaries_processed": 0,
+        "boundary_merges": [],
         "keyframes": [],
     })
 
@@ -79,6 +82,29 @@ def update_download(
     save_checkpoint(work_dir, cp)
 
 
+def update_preprocess_sampling_done(
+    work_dir: Path, cp: PipelineCheckpoint,
+    *, total_frames: int,
+) -> None:
+    cp.preprocess["sampling_done"] = True
+    cp.preprocess["total_frames"] = total_frames
+    cp.preprocess["sampled_frames"] = total_frames
+    save_checkpoint(work_dir, cp)
+
+
+def update_preprocess_classify_done(
+    work_dir: Path, cp: PipelineCheckpoint,
+    *, classified_frames: int, kept_frames: int,
+    kept_frame_indices: list, kept_frame_timestamps: list,
+) -> None:
+    cp.preprocess["classify_done"] = True
+    cp.preprocess["classified_frames"] = classified_frames
+    cp.preprocess["kept_frames"] = kept_frames
+    cp.preprocess["kept_frame_indices"] = kept_frame_indices
+    cp.preprocess["kept_frame_timestamps"] = kept_frame_timestamps
+    save_checkpoint(work_dir, cp)
+
+
 def update_preprocess_progress(
     work_dir: Path, cp: PipelineCheckpoint,
     *, total_frames: int, sampled_frames: int,
@@ -107,12 +133,15 @@ def update_extract_progress(
     work_dir: Path, cp: PipelineCheckpoint,
     *, total_boundaries: int, boundaries_processed: int,
     keyframes: list[str],
+    boundary_merges: Optional[list] = None,
 ) -> None:
     cp.extract.update({
         "total_boundaries": total_boundaries,
         "boundaries_processed": boundaries_processed,
         "keyframes": keyframes,
     })
+    if boundary_merges is not None:
+        cp.extract["boundary_merges"] = boundary_merges
     save_checkpoint(work_dir, cp)
 
 

@@ -5,6 +5,7 @@ forwarding. Each stage handles its own resume logic internally.
 """
 from __future__ import annotations
 
+import shutil
 import threading
 from pathlib import Path
 from typing import Callable, Optional
@@ -13,6 +14,20 @@ from engine.pipeline.download import run_download
 from engine.pipeline.extract import run_extract
 from engine.pipeline.preprocess import run_preprocess
 from engine.pipeline.stop_queue import StopQueue
+
+
+def cleanup_work_dir(work_dir: Path) -> None:
+    """Remove large/temporary artifacts once extraction is complete.
+
+    Keeps: slide_*.png, pipeline_checkpoint.json, notes.md, and the source
+    video (needed for notes generation). Removes: sampled frames (_samples/)
+    and CNN feature store (_features.npz).
+    """
+    samples = work_dir / "_samples"
+    if samples.exists():
+        shutil.rmtree(samples, ignore_errors=True)
+
+    (work_dir / "_features.npz").unlink(missing_ok=True)
 
 
 def run_extraction(
@@ -83,6 +98,9 @@ def run_extraction(
             on_progress=_progress,
             stop=stop,
         )
+
+        # All stages done — remove large intermediates, keep slides + checkpoint.
+        cleanup_work_dir(work_dir)
 
     except StopIteration:
         pass  # Clean stop — not an error

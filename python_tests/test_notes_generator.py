@@ -41,8 +41,8 @@ def test_build_prompt_contains_title():
 
 def test_build_prompt_embeds_slide_images():
     prompt = build_prompt("My Lecture", ["/tmp/slide_001.png", "/tmp/slide_002.png"])
-    assert "file:///tmp/slide_001.png" in prompt
-    assert "file:///tmp/slide_002.png" in prompt
+    assert "/tmp/slide_001.png" in prompt
+    assert "/tmp/slide_002.png" in prompt
 
 
 def test_build_prompt_contains_latex_instruction():

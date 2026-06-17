@@ -80,6 +80,36 @@ def _belongs_to_same_slide(
     return containment >= text_contain_threshold and visual_sim >= phash_threshold
 
 
+def _reconstruct_groups(work_dir: Path, cp) -> list:
+    """Rebuild preprocess group structure from checkpoint data.
+
+    The orchestrator passes groups=[] on resume (run_preprocess returns []
+    once preprocess is done), so extract rebuilds _Frame groups from the
+    persisted preprocess checkpoint.
+    """
+    from .preprocess import _Frame
+
+    samples_dir = work_dir / "_samples"
+    group_indices = cp.preprocess.get("groups", [])
+    kept_indices = cp.preprocess.get("kept_frame_indices", [])
+    kept_timestamps = cp.preprocess.get("kept_frame_timestamps", [])
+    ts_by_index = dict(zip(kept_indices, kept_timestamps))
+
+    groups: list[list] = []
+    for g in group_indices:
+        frames = []
+        for idx in g:
+            frame = _Frame.__new__(_Frame)
+            frame.index = idx
+            frame.timestamp = ts_by_index.get(idx, float(idx))
+            frame.path = samples_dir / f"sample_{idx:05d}.jpg"
+            frame.cnn_feat = None
+            frames.append(frame)
+        if frames:
+            groups.append(frames)
+    return groups
+
+
 def run_extract(
     *,
     work_dir: Path,
@@ -94,7 +124,9 @@ def run_extract(
 ) -> list[Path]:
     """OCR+pHash boundary pairs, merge groups, emit keyframes. Returns keyframe paths.
 
-    Checkpoints after each boundary pair for fine-grained resume.
+    Checkpoints after each boundary pair for fine-grained resume. Persists the
+    per-boundary merge decisions so resume rebuilds the exact merge structure,
+    and skips keyframes already emitted to disk.
     """
     cp = load_checkpoint(work_dir, job_id=job_id, url="")
 
@@ -107,6 +139,10 @@ def run_extract(
 
     on_stage(job_id, "extract")
 
+    # On resume the caller has no in-memory groups — rebuild from checkpoint.
+    if not groups:
+        groups = _reconstruct_groups(work_dir, cp)
+
     if not groups:
         mark_stage_done(work_dir, cp, "extract", next_stage="done")
         return []
@@ -114,7 +150,8 @@ def run_extract(
     pairs = list(zip(groups[:-1], groups[1:]))
     total_pairs = len(pairs)
     already_processed = cp.extract.get("boundaries_processed", 0)
-    existing_keyframes = list(cp.extract.get("keyframes", []))
+    # Per-boundary merge decisions (True=merge into prev slide, False=new slide).
+    boundary_merges: list[bool] = list(cp.extract.get("boundary_merges", []))[:already_processed]
 
     ocr_cache: dict[Path, set[str]] = {}
     phash_cache: dict[Path, list[int]] = {}
@@ -129,11 +166,18 @@ def run_extract(
             phash_cache[frame.path] = _phash_bits(frame.path)
         return phash_cache[frame.path]
 
+    # Rebuild merge structure from saved decisions for already-processed pairs.
     merged: list[list] = [list(groups[0])]
+    for pair_idx, (_G, H) in enumerate(pairs):
+        if pair_idx >= already_processed:
+            break
+        if pair_idx < len(boundary_merges) and boundary_merges[pair_idx]:
+            merged[-1].extend(H)
+        else:
+            merged.append(list(H))
 
     for pair_idx, (G, H) in enumerate(pairs):
         if pair_idx < already_processed:
-            merged.append(list(H))
             continue
 
         if StopQueue.is_stop(stop):
@@ -141,7 +185,8 @@ def run_extract(
                 work_dir, cp,
                 total_boundaries=total_pairs,
                 boundaries_processed=pair_idx,
-                keyframes=existing_keyframes,
+                keyframes=list(cp.extract.get("keyframes", [])),
+                boundary_merges=boundary_merges,
             )
             raise StopIteration(f"stopped at boundary pair {pair_idx}/{total_pairs}")
 
@@ -159,19 +204,22 @@ def run_extract(
             merged[-1].extend(H)
         else:
             merged.append(list(H))
+        boundary_merges.append(bool(same))
 
-        pct = int((pair_idx + 1) / max(total_pairs, 1) * 80)
-        on_progress(job_id, "extract", pct,
+        # pct=0 → bar shows the stage as active (indeterminate), never moves
+        # backward. detail still carries the live pair count for the log.
+        on_progress(job_id, "extract", 0,
                     f"{pair_idx + 1}/{total_pairs} boundary pairs processed")
 
         update_extract_progress(
             work_dir, cp,
             total_boundaries=total_pairs,
             boundaries_processed=pair_idx + 1,
-            keyframes=existing_keyframes,
+            keyframes=list(cp.extract.get("keyframes", [])),
+            boundary_merges=boundary_merges,
         )
 
-    # Emit keyframes
+    # Emit keyframes — skip any already written to disk (phase-2 resume).
     timestamps = [g[-1].timestamp for g in merged]
     keyframe_paths: list[Path] = []
 
@@ -182,18 +230,21 @@ def run_extract(
                 total_boundaries=total_pairs,
                 boundaries_processed=total_pairs,
                 keyframes=[str(p) for p in keyframe_paths],
+                boundary_merges=boundary_merges,
             )
             raise StopIteration(f"stopped during keyframe emit at {i}/{len(timestamps)}")
 
         out_png = work_dir / f"slide_{i:03d}_{t:.2f}s.png"
-        try:
-            extract_frame(video_path, t, out_png)
+        if out_png.exists():
             keyframe_paths.append(out_png)
-        except Exception:
-            pass
+        else:
+            try:
+                extract_frame(video_path, t, out_png)
+                keyframe_paths.append(out_png)
+            except Exception:
+                pass
 
-        pct = 80 + int((i + 1) / max(len(timestamps), 1) * 20)
-        on_progress(job_id, "extract", pct, f"emitted {i + 1}/{len(timestamps)} slides")
+        on_progress(job_id, "extract", 0, f"emitted {i + 1}/{len(timestamps)} slides")
 
     final_keyframes = [str(p) for p in keyframe_paths]
     update_extract_progress(
@@ -201,7 +252,8 @@ def run_extract(
         total_boundaries=total_pairs,
         boundaries_processed=total_pairs,
         keyframes=final_keyframes,
+        boundary_merges=boundary_merges,
     )
     mark_stage_done(work_dir, cp, "extract", next_stage="done")
-    on_progress(job_id, "extract", 100, f"extracted {len(keyframe_paths)} slides")
+    on_progress(job_id, "extract", 0, f"extracted {len(keyframe_paths)} slides")
     return keyframe_paths
