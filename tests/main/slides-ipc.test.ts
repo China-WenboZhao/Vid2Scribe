@@ -32,7 +32,7 @@ describe('confirmSlides', () => {
     const updated = getJob(db, job.id)!
     expect(updated.state).toBe('generating')
     expect(updated.keyframes).toEqual(confirmed)
-    expect(updated.currentStage).toBe('generate')
+    expect(updated.currentStage).toBeNull() // generate stage_start event sets it when generation actually begins
   })
 
   it('preserves order of confirmed keyframes', () => {

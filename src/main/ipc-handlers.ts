@@ -287,7 +287,7 @@ export function forwardSidecarEvents(
         : [...completedWithCurrent, 'review' as const]
       updateJobState(db, event.jobId, {
         state: 'generating',
-        currentStage: 'generate',
+        currentStage: null,
         completedStages,
         keyframes: event.keyframes ?? [],
       })

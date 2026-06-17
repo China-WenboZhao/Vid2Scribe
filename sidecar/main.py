@@ -96,6 +96,8 @@ def handle_generate_notes(
             if work_path is None:
                 raise ValueError("workDir is required for generate_notes")
 
+            emit({"type": "stage_start", "jobId": job_id, "stage": "generate"})
+
             def on_chunk(chunk: str) -> None:
                 if not stop.is_set():
                     emit({"type": "notes_chunk", "jobId": job_id, "chunk": chunk})
