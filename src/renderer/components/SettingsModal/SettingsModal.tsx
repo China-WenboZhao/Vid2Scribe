@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import type { AppSettings } from '../../types'
+import { useSettingsStore } from '../../store/settings'
 import './SettingsModal.css'
 
 interface Props {
@@ -16,6 +17,7 @@ const BACKEND_OPTIONS: { value: AppSettings['preferredAiBackend']; label: string
 ]
 
 export function SettingsModal({ isOpen, onClose }: Props) {
+  const { setSettings: setStoreSettings } = useSettingsStore()
   const [settings, setSettings] = useState<AppSettings | null>(null)
 
   useEffect(() => {
@@ -42,6 +44,7 @@ export function SettingsModal({ isOpen, onClose }: Props) {
   const handleSave = async () => {
     if (!settings) return
     await window.vid2scribe.writeSettings(settings)
+    setStoreSettings(settings)
     onClose()
   }
 
@@ -123,7 +126,18 @@ export function SettingsModal({ isOpen, onClose }: Props) {
 
           <div className="settings-section">
             <div className="settings-section-title">Export</div>
-            <div className="settings-label">Default Export Directory</div>
+            <div className="settings-row">
+              <div className="settings-label">Quick Export Format</div>
+              <select
+                className="settings-select"
+                value={settings.quickExportFormat}
+                onChange={e => update({ quickExportFormat: e.target.value as AppSettings['quickExportFormat'] })}
+              >
+                <option value="md">Markdown (.md)</option>
+                <option value="pdf">PDF</option>
+              </select>
+            </div>
+            <div className="settings-label" style={{ marginTop: 10 }}>Default Export Directory</div>
             <div className="settings-dir-row">
               <input
                 className="settings-input"

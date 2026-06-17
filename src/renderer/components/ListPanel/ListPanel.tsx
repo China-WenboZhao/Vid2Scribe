@@ -3,10 +3,12 @@ import { FilterTabs } from './FilterTabs'
 import { JobRow } from './JobRow'
 import { BulkBar } from './BulkBar'
 import { useJobsStore } from '../../store/jobs'
+import { useSettingsStore } from '../../store/settings'
 import { AddVideoModal } from '../AddVideoModal'
 
 export function ListPanel({ width }: { width?: number }) {
   const { jobs, activeFilter, filteredJobs, setJobs } = useJobsStore()
+  const { settings } = useSettingsStore()
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
   const [showAddModal, setShowAddModal] = useState(false)
 
@@ -29,11 +31,18 @@ export function ListPanel({ width }: { width?: number }) {
   }
 
   const handleExport = async () => {
-    const targetDir = await window.vid2scribe.openDirectoryDialog()
-    if (!targetDir) return
     const doneIds = [...checkedIds].filter(id => jobs.find(j => j.id === id)?.state === 'done')
     if (doneIds.length === 0) return
-    await window.vid2scribe.exportBulk(doneIds, targetDir)
+    if (settings.quickExportFormat === 'pdf') {
+      for (const id of doneIds) {
+        const job = jobs.find(j => j.id === id)
+        if (job) await window.vid2scribe.exportPdf(job.id, job.title)
+      }
+    } else {
+      const targetDir = settings.exportDirectory || await window.vid2scribe.openDirectoryDialog()
+      if (!targetDir) return
+      await window.vid2scribe.exportBulk(doneIds, targetDir)
+    }
     setCheckedIds(new Set())
   }
 

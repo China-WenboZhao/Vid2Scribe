@@ -4,6 +4,7 @@ import { ListPanel } from './ListPanel/ListPanel'
 import { DetailPanel } from './DetailPanel/DetailPanel'
 import { SettingsModal } from './SettingsModal/SettingsModal'
 import { useJobsStore } from '../store/jobs'
+import { useSettingsStore } from '../store/settings'
 
 const LIST_PANEL_MIN = 180
 const LIST_PANEL_MAX = 480
@@ -16,6 +17,7 @@ function clamp(v: number, min: number, max: number) {
 
 export default function App() {
   const { setJobs } = useJobsStore()
+  const { setSettings } = useSettingsStore()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [listWidth, setListWidth] = useState(() => {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -27,6 +29,7 @@ export default function App() {
 
   useEffect(() => {
     window.vid2scribe.getJobs().then(setJobs)
+    window.vid2scribe.readSettings().then(setSettings)
     const unsub = window.vid2scribe.onJobEvent(() => {
       window.vid2scribe.getJobs().then(setJobs)
     })

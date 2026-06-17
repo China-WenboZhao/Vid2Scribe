@@ -1,5 +1,6 @@
 import React from 'react'
 import { useJobsStore } from '../../store/jobs'
+import { useSettingsStore } from '../../store/settings'
 import { PipelineBar } from './PipelineBar'
 import type { Job } from '../../types'
 
@@ -18,26 +19,44 @@ function statusText(job: Job): React.ReactNode {
   return null
 }
 
-function quickAction(job: Job): { label: string; color?: string; action: () => Promise<void> } | null {
-  if (job.state === 'running' && job.currentStage !== 'generate') return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
-  if (job.state === 'paused')       return { label: '▶', action: () => window.vid2scribe.resumeJob(job.id) }
-  if (job.state === 'queued')       return { label: '↑ Top', action: () => window.vid2scribe.moveToTop(job.id) }
-  if (job.state === 'needs_review') return { label: 'Review →', color: 'var(--color-warning)', action: async () => {} }
-  if (job.state === 'done')         return { label: '⬇ Export', action: async () => {} }
-  return null
-}
-
 export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
   const { selectedJobId, setSelectedJobId, setJobs } = useJobsStore()
+  const { settings } = useSettingsStore()
   const isSelected = selectedJobId === job.id
-  const action = quickAction(job)
   const showPipeline = ['running', 'paused', 'generating', 'needs_review'].includes(job.state)
   const [hovered, setHovered] = React.useState(false)
 
+  const quickAction: { label: string; color?: string; action: () => Promise<void> } | null = (() => {
+    if (job.state === 'running' && job.currentStage !== 'generate')
+      return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
+    if (job.state === 'paused')
+      return { label: '▶', action: () => window.vid2scribe.resumeJob(job.id) }
+    if (job.state === 'queued')
+      return { label: '↑ Top', action: () => window.vid2scribe.moveToTop(job.id) }
+    if (job.state === 'needs_review')
+      return { label: 'Review →', color: 'var(--color-warning)', action: async () => setSelectedJobId(job.id) }
+    if (job.state === 'done') {
+      const fmt = settings.quickExportFormat
+      return {
+        label: '⬇ Export',
+        action: async () => {
+          if (fmt === 'pdf') {
+            await window.vid2scribe.exportPdf(job.id, job.title)
+          } else {
+            const targetDir = settings.exportDirectory || await window.vid2scribe.openDirectoryDialog()
+            if (!targetDir) return
+            await window.vid2scribe.exportBulk([job.id], targetDir)
+          }
+        },
+      }
+    }
+    return null
+  })()
+
   const handleAction = async (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!action) return
-    await action.action()
+    if (!quickAction) return
+    await quickAction.action()
     window.vid2scribe.getJobs().then(setJobs)
   }
 
@@ -87,7 +106,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
       </div>
 
       {/* Quick action */}
-      {action && (hovered || bulkMode) && (
+      {quickAction && (hovered || bulkMode) && (
         <button
           onClick={handleAction}
           style={{
@@ -96,13 +115,13 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
             padding: '3px 8px',
             borderRadius: 'var(--radius-sm)',
             background: 'var(--color-surface-2)',
-            color: action.color ?? 'var(--color-text-secondary)',
+            color: quickAction.color ?? 'var(--color-text-secondary)',
             border: 'none',
             flexShrink: 0,
             whiteSpace: 'nowrap',
           }}
         >
-          {action.label}
+          {quickAction.label}
         </button>
       )}
     </div>

@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   apiKeys: {},
   exportDirectory: '',
   maxParallelJobs: 'auto',
+  quickExportFormat: 'md',
 }
 
 export function readSettings(settingsPath: string): AppSettings {

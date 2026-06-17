@@ -65,6 +65,7 @@ export interface AppSettings {
   }
   exportDirectory: string
   maxParallelJobs: number | 'auto'
+  quickExportFormat: 'md' | 'pdf'
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -73,4 +74,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   apiKeys: {},
   exportDirectory: '',
   maxParallelJobs: 'auto',
+  quickExportFormat: 'md',
 }
