@@ -76,11 +76,11 @@ export default function App() {
           onMouseDown={onMouseDown}
           style={{
             width: 4, flexShrink: 0, cursor: 'col-resize',
-            background: 'transparent',
+            background: 'var(--color-surface)',
             transition: 'background 0.15s',
           }}
           onMouseEnter={e => (e.currentTarget.style.background = 'var(--color-border-2)')}
-          onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+          onMouseLeave={e => (e.currentTarget.style.background = 'var(--color-surface)')}
         />
         <DetailPanel />
       </div>
