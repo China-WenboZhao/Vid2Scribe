@@ -54,13 +54,27 @@ describe('stage sequence → completedStages', () => {
     const job = addJob(db, { url: 'https://a.com', title: 'Test' })
     updateJobState(db, job.id, { state: 'running', currentStage: 'download' })
 
-    // Same stage fires — should NOT push download into completedStages yet (it hasn't finished)
     fire(db, { type: 'stage_start', jobId: job.id, stage: 'download' })
-
-    // But when next stage fires, download MUST be pushed
     fire(db, { type: 'stage_start', jobId: job.id, stage: 'preprocess' })
 
     const result = getJob(db, job.id)!
     expect(result.completedStages).toContain('download')
+  })
+
+  it('handles null currentStage (after error/restart): all prior stages still marked complete', () => {
+    // Job errored or app restarted — currentStage is null, completedStages only has download
+    const job = addJob(db, { url: 'https://a.com', title: 'Test' })
+    updateJobState(db, job.id, { state: 'paused', currentStage: null, completedStages: ['download'] })
+    updateJobState(db, job.id, { state: 'running' }) // resume
+
+    // Sidecar resumes and fires stage_start:extract (skipping already-done stages)
+    fire(db, { type: 'stage_start', jobId: job.id, stage: 'extract' })
+    fire(db, { type: 'done', jobId: job.id, keyframes: [] })
+
+    const result = getJob(db, job.id)!
+    expect(result.completedStages).toContain('download')
+    expect(result.completedStages).toContain('preprocess')
+    expect(result.completedStages).toContain('extract')
+    expect(result.currentStage).toBe('review')
   })
 })

@@ -263,10 +263,12 @@ export function forwardSidecarEvents(
   if (event.type === 'stage_start' && event.stage) {
     const job = getJob(db, event.jobId)
     if (!job) return
-    const completed = [...job.completedStages]
-    if (job.currentStage && job.currentStage !== event.stage && !completed.includes(job.currentStage)) {
-      completed.push(job.currentStage)
-    }
+    // All pipeline stages before the new one are complete by definition —
+    // mark them done regardless of what currentStage was (handles null after errors/restarts).
+    const PIPELINE_ORDER: Stage[] = ['download', 'preprocess', 'extract', 'review', 'generate']
+    const newIdx = PIPELINE_ORDER.indexOf(event.stage)
+    const priorStages = PIPELINE_ORDER.slice(0, newIdx)
+    const completed = [...new Set([...job.completedStages, ...priorStages])]
     updateJobState(db, event.jobId, {
       state: 'running',
       currentStage: event.stage,
