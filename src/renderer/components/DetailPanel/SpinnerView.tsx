@@ -44,7 +44,7 @@ export function SpinnerView({ job }: Props) {
           : 'Working on it…'}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-        {job.state === 'running' && (
+        {job.state === 'running' && job.currentStage !== 'generate' && (
           <button
             onClick={handlePause}
             style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-2)', color: 'var(--color-text-secondary)', border: 'none', cursor: 'pointer' }}

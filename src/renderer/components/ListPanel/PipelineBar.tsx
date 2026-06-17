@@ -22,7 +22,7 @@ export function PipelineBar({ completedStages, currentStage }: Props) {
           <div key={stage} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
             <div style={{
               width: '100%', height: 3,
-              background: isDone ? 'var(--color-success)' : isCurrent ? 'var(--color-accent)' : 'var(--color-surface-3)',
+              background: isCurrent ? 'var(--color-accent)' : isDone ? 'var(--color-success)' : 'var(--color-surface-3)',
               borderRadius: i === 0 ? '2px 0 0 2px' : i === STAGES.length - 1 ? '0 2px 2px 0' : 0,
             }} />
             <div style={{

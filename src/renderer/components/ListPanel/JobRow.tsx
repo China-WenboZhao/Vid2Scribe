@@ -19,7 +19,7 @@ function statusText(job: Job): React.ReactNode {
 }
 
 function quickAction(job: Job): { label: string; color?: string; action: () => Promise<void> } | null {
-  if (job.state === 'running')      return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
+  if (job.state === 'running' && job.currentStage !== 'generate') return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
   if (job.state === 'paused')       return { label: '▶', action: () => window.vid2scribe.resumeJob(job.id) }
   if (job.state === 'queued')       return { label: '↑ Top', action: () => window.vid2scribe.moveToTop(job.id) }
   if (job.state === 'needs_review') return { label: 'Review →', color: 'var(--color-warning)', action: async () => {} }
