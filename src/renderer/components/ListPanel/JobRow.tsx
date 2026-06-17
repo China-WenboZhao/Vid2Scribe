@@ -79,21 +79,8 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
 
       {/* Info */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0 }}>
-          <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, minWidth: 0 }}>
-            {job.title}
-          </div>
-          <button
-            aria-label="Open URL"
-            onClick={(e) => { e.stopPropagation(); window.vid2scribe.openExternal(job.url) }}
-            style={{
-              flexShrink: 0, background: 'none', border: 'none', padding: '0 2px',
-              cursor: 'pointer', color: 'var(--color-text-tertiary)',
-              fontSize: 10, lineHeight: 1,
-              opacity: hovered ? 1 : 0,
-              transition: 'opacity 0.1s',
-            }}
-          >↗</button>
+        <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {job.title}
         </div>
         {showPipeline && <PipelineBar completedStages={job.completedStages} currentStage={job.currentStage} />}
         {statusText(job) && <div style={{ marginTop: 2 }}>{statusText(job)}</div>}

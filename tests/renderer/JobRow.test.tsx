@@ -53,23 +53,4 @@ describe('JobRow', () => {
     expect(screen.getByText(/Review slides/)).toBeInTheDocument()
   })
 
-  it('shows link icon on hover and opens url when clicked', async () => {
-    const { container } = render(
-      <JobRow job={makeJob()} bulkMode={false} checked={false} onCheck={vi.fn()} />
-    )
-    fireEvent.mouseEnter(container.firstChild as Element)
-    const link = screen.getByRole('button', { name: /open.*url|link|↗/i })
-    fireEvent.click(link)
-    expect(window.vid2scribe.openExternal).toHaveBeenCalledWith('https://youtube.com/watch?v=abc')
-  })
-
-  it('link icon is not visible when not hovering', () => {
-    render(<JobRow job={makeJob()} bulkMode={false} checked={false} onCheck={vi.fn()} />)
-    const links = screen.queryAllByRole('button', { name: /open.*url|link|↗/i })
-    // Either absent or hidden via opacity/visibility
-    links.forEach(l => {
-      const style = window.getComputedStyle(l)
-      expect(style.opacity === '0' || !document.body.contains(l) || l.getAttribute('aria-hidden') === 'true').toBe(true)
-    })
-  })
 })
