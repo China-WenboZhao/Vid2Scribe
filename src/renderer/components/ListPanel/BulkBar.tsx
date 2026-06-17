@@ -9,7 +9,7 @@ interface Props {
 }
 
 export function BulkBar({ selected, onDelete, onExport, onClear }: Props) {
-  const hasFinished = selected.some(j => j.state === 'done')
+  const hasFinished = selected.every(j => j.state === 'done')
 
   return (
     <div style={{
