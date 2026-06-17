@@ -25,6 +25,8 @@ declare global {
       // Settings
       readSettings: () => Promise<AppSettings>
       writeSettings: (settings: AppSettings) => Promise<void>
+      // Shell
+      openExternal: (url: string) => Promise<void>
     }
   }
 }

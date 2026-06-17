@@ -5,7 +5,7 @@ import { BulkBar } from './BulkBar'
 import { useJobsStore } from '../../store/jobs'
 import { AddVideoModal } from '../AddVideoModal'
 
-export function ListPanel() {
+export function ListPanel({ width }: { width?: number }) {
   const { jobs, activeFilter, filteredJobs, setJobs } = useJobsStore()
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
   const [showAddModal, setShowAddModal] = useState(false)
@@ -40,7 +40,7 @@ export function ListPanel() {
   return (
     <>
       <div style={{
-        width: 'var(--list-panel-width)', flexShrink: 0,
+        width: width ?? 'var(--list-panel-width)', flexShrink: 0,
         background: 'var(--color-sidebar)', backdropFilter: 'blur(20px)',
         borderRight: '1px solid var(--color-border)',
         display: 'flex', flexDirection: 'column', overflow: 'hidden',

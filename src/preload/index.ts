@@ -48,4 +48,8 @@ contextBridge.exposeInMainWorld('vid2scribe', {
     ipcRenderer.invoke('settings:read'),
   writeSettings: (settings: AppSettings): Promise<void> =>
     ipcRenderer.invoke('settings:write', settings),
+
+  // Shell
+  openExternal: (url: string): Promise<void> =>
+    ipcRenderer.invoke('shell:openExternal', url),
 })

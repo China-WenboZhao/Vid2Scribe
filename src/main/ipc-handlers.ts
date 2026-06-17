@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow, app, dialog } from 'electron'
+import { ipcMain, BrowserWindow, app, dialog, shell } from 'electron'
 import { mkdirSync, writeFileSync } from 'fs'
 import { execFileSync } from 'child_process'
 import { join, basename } from 'path'
@@ -213,6 +213,10 @@ export function registerIpcHandlers(
       results.push({ jobId, path: destPath })
     }
     return results
+  })
+
+  ipcMain.handle('shell:openExternal', (_e, url: string) => {
+    shell.openExternal(url)
   })
 
   ipcMain.handle('dialog:openDirectory', async () => {
