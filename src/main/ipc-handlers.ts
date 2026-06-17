@@ -27,12 +27,7 @@ export function registerIpcHandlers(
   ipcMain.handle('jobs:getAll', () => getAllJobs(db))
 
   ipcMain.handle('jobs:add', (_e, url: string) => {
-    let title: string
-    try {
-      title = new URL(url).searchParams.get('v') ?? url
-    } catch {
-      title = url
-    }
+    const title = 'Loading title...'
     const job = addJob(db, { url, title })
     const workDir = getWorkDir(job.id)
     mkdirSync(workDir, { recursive: true })

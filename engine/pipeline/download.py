@@ -10,18 +10,32 @@ from .stop_queue import StopQueue
 from .video_utils import download_video
 
 
-def _extract_title(video_path: Path) -> Optional[str]:
-    """Try to extract the video title from the downloaded file via ffprobe."""
+def _fetch_title(url: str, video_path: Optional[Path] = None) -> Optional[str]:
+    """Get the video title via yt-dlp metadata query, falling back to ffprobe."""
     try:
+        from .video_utils import _find_yt_dlp
         result = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format_tags=title",
-             "-of", "default=noprint_wrappers=1:nokey=1", str(video_path)],
-            capture_output=True, text=True, timeout=10,
+            [_find_yt_dlp(), "--print", "title", "--no-download", "--no-playlist", url],
+            capture_output=True, text=True, timeout=30,
         )
         title = result.stdout.strip()
-        return title if title else None
+        if title and title != "NA":
+            return title
     except Exception:
-        return None
+        pass
+    if video_path:
+        try:
+            result = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format_tags=title",
+                 "-of", "default=noprint_wrappers=1:nokey=1", str(video_path)],
+                capture_output=True, text=True, timeout=10,
+            )
+            title = result.stdout.strip()
+            if title:
+                return title
+        except Exception:
+            pass
+    return None
 
 
 def run_download(
@@ -54,11 +68,11 @@ def run_download(
 
     on_stage(job_id, "download")
 
-    video_path = download_video(url, work_dir, stop=stop)
-
-    title = _extract_title(video_path)
+    title = _fetch_title(url)
     if on_title and title:
         on_title(job_id, title)
+
+    video_path = download_video(url, work_dir, stop=stop)
 
     update_download(work_dir, cp, video_path=str(video_path), title=title)
     return video_path
