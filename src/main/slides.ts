@@ -1,7 +1,7 @@
 import { join } from 'path'
 import { existsSync, readdirSync, unlinkSync } from 'fs'
 import Database from 'better-sqlite3'
-import { updateJobState } from './db'
+import { getJob, updateJobState } from './db'
 
 export function confirmSlides(
   db: Database.Database,
@@ -22,10 +22,16 @@ export function confirmSlides(
     }
   } catch { /* workDir missing or unreadable — skip deletion */ }
 
+  const job = getJob(db, jobId)
+  const completedStages = job
+    ? [...job.completedStages, ...(job.currentStage && !job.completedStages.includes(job.currentStage) ? [job.currentStage] : [])]
+    : []
+
   updateJobState(db, jobId, {
     state: 'generating',
     keyframes,
     currentStage: 'generate',
+    completedStages,
   })
 }
 

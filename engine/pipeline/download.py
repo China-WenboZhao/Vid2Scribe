@@ -54,7 +54,7 @@ def run_download(
 
     on_stage(job_id, "download")
 
-    video_path = download_video(url, work_dir)
+    video_path = download_video(url, work_dir, stop=stop)
 
     title = _extract_title(video_path)
     if on_title and title:

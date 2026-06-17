@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import subprocess as _sp
 import tempfile
 from pathlib import Path
 
@@ -106,12 +107,15 @@ def _find_yt_dlp() -> str:
     )
 
 
-def download_video(url: str, out_dir: Path) -> Path:
+def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
     """Download a video from `url` into `out_dir` via yt-dlp.
 
-    Prefers 720p mp4 with avc1 video codec. Returns the path to the
-    downloaded file.
+    Prefers 720p mp4 with avc1 video codec. Resumes from a partial
+    download (.part file) when present. Polls the stop flag every 0.5 s
+    and terminates yt-dlp if it is set. Returns the path to the file.
     """
+    import time
+
     yt_dlp_bin = _find_yt_dlp()
     out_template = str(out_dir / "video.%(ext)s")
     cmd = [
@@ -122,6 +126,9 @@ def download_video(url: str, out_dir: Path) -> Path:
         "-o", out_template,
         "--remote-components", "ejs:github",
     ]
+    # Resume from partial download if a .part file exists.
+    if list(out_dir.glob("video.*.part")) or list(out_dir.glob("video.part")):
+        cmd.append("-c")
     browser = os.environ.get("YT_DLP_COOKIES_BROWSER", "chrome")
     if browser:
         cmd += ["--cookies-from-browser", browser]
@@ -130,12 +137,26 @@ def download_video(url: str, out_dir: Path) -> Path:
         runtime = "deno" if js.endswith("deno") else "node"
         cmd += ["--js-runtimes", f"{runtime}:{js}"]
     cmd.append(url)
-    run_cmd(cmd)
+
+    proc = _sp.Popen(cmd)
+    while proc.poll() is None:
+        if stop is not None and stop.is_set():
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except _sp.TimeoutExpired:
+                proc.kill()
+            raise StopIteration("stopped during download")
+        time.sleep(0.5)
+
+    if proc.returncode != 0:
+        raise RuntimeError(f"yt-dlp exited with code {proc.returncode}")
+
     for ext in (".mp4", ".mkv", ".webm"):
         p = out_dir / f"video{ext}"
         if p.exists():
             return p
-    matches = list(out_dir.glob("video.*"))
+    matches = [p for p in out_dir.glob("video.*") if not p.suffix == ".part"]
     if not matches:
         raise RuntimeError(f"yt-dlp finished but no file at {out_dir}")
     return matches[0]

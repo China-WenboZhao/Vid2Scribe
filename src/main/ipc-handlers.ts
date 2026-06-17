@@ -273,10 +273,18 @@ export function forwardSidecarEvents(
   } else if (event.type === 'done') {
     const settings = readSettings(settingsPath)
     const job = getJob(db, event.jobId)
+    const completedWithCurrent = job
+      ? [...job.completedStages, ...(job.currentStage && !job.completedStages.includes(job.currentStage) ? [job.currentStage] : [])]
+      : []
     if (settings.skipSlidesReview && job) {
+      // Review was skipped — mark it completed too so the bar is fully green.
+      const completedStages = completedWithCurrent.includes('review')
+        ? completedWithCurrent
+        : [...completedWithCurrent, 'review' as const]
       updateJobState(db, event.jobId, {
         state: 'generating',
         currentStage: 'generate',
+        completedStages,
         keyframes: event.keyframes ?? [],
       })
       const workDir = getWorkDir(event.jobId)
@@ -291,7 +299,8 @@ export function forwardSidecarEvents(
       // Either skipSlidesReview=false, or job was deleted — go to needs_review (safe fallback)
       updateJobState(db, event.jobId, {
         state: 'needs_review',
-        currentStage: null,
+        currentStage: 'review',
+        completedStages: completedWithCurrent,
         keyframes: event.keyframes ?? [],
       })
     }
