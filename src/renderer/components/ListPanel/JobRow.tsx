@@ -65,12 +65,12 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
       <div
         onClick={(e) => { e.stopPropagation(); onCheck(job.id, !checked) }}
         style={{
-          width: 16, height: 16, borderRadius: 4, flexShrink: 0,
+          width: bulkMode || hovered || checked ? 16 : 0,
+          height: 16, borderRadius: 4, flexShrink: 0, overflow: 'hidden',
           border: `1.5px solid ${checked ? 'var(--color-accent)' : 'var(--color-border-2)'}`,
           background: checked ? 'var(--color-accent)' : 'transparent',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          opacity: bulkMode || hovered || checked ? 1 : 0,
-          transition: 'opacity 0.1s',
+          transition: 'width 0.1s',
           fontSize: 9, color: 'white',
         }}
       >
