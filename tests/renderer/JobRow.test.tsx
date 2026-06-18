@@ -16,9 +16,14 @@ const makeJob = (overrides: Partial<Job> = {}): Job => ({
 beforeEach(() => {
   useJobsStore.setState({ jobs: [], selectedJobId: null })
   vi.stubGlobal('vid2scribe', {
-    pauseJob: vi.fn(), resumeJob: vi.fn(), deleteJob: vi.fn(), moveToTop: vi.fn(),
+    pauseJob: vi.fn().mockResolvedValue(undefined),
+    resumeJob: vi.fn().mockResolvedValue(undefined),
+    deleteJob: vi.fn().mockResolvedValue(undefined),
     getJobs: vi.fn().mockResolvedValue([]),
     openExternal: vi.fn(),
+    exportPdf: vi.fn().mockResolvedValue(null),
+    exportBulk: vi.fn().mockResolvedValue([]),
+    openDirectoryDialog: vi.fn().mockResolvedValue(null),
   })
 })
 
@@ -47,6 +52,11 @@ describe('JobRow', () => {
   it('shows review status for needs_review job', () => {
     render(<JobRow job={makeJob({ state: 'needs_review', currentStage: null })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
     expect(screen.getByText(/Review slides/)).toBeInTheDocument()
+  })
+
+  it('shows pause quick action for running job at generate stage', () => {
+    render(<JobRow job={makeJob({ state: 'running', currentStage: 'generate' })} bulkMode={true} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText('⏸')).toBeInTheDocument()
   })
 
 })

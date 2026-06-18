@@ -16,7 +16,6 @@ const makeJob = (overrides: Partial<Job> = {}): Job => ({
     '/work/slide_002_5.00s.png',
     '/work/slide_003_10.00s.png',
   ],
-  queuePosition: null,
   createdAt: Date.now(),
   updatedAt: Date.now(),
   errorMessage: null,
@@ -29,7 +28,7 @@ beforeEach(() => {
   useJobsStore.setState({ jobs: [], selectedJobId: null })
   vi.stubGlobal('vid2scribe', {
     getVideoPath: vi.fn().mockResolvedValue('vid2scribe://file//work/video.mp4'),
-    confirmSlides: vi.fn().mockResolvedValue(makeJob({ state: 'generating' })),
+    confirmSlides: vi.fn().mockResolvedValue(makeJob({ state: 'running' })),
     captureFrame: vi.fn().mockResolvedValue('/work/slide_added_8000.png'),
     getJobs: vi.fn().mockResolvedValue([]),
     generateNotes: vi.fn().mockResolvedValue(undefined),  // ← add this

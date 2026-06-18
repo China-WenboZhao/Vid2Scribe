@@ -12,7 +12,6 @@ const makeJob = (overrides: Partial<Job> = {}): Job => ({
   currentStage: null,
   completedStages: ['download', 'preprocess', 'extract', 'review', 'generate'],
   keyframes: ['/work/slide_001_1.00s.png'],
-  queuePosition: null,
   notesPath: '/work/notes.md',
   createdAt: Date.now(),
   updatedAt: Date.now(),

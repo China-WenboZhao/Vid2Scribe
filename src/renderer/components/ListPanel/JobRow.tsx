@@ -22,11 +22,11 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
   const { selectedJobId, setSelectedJobId, setJobs } = useJobsStore()
   const { settings } = useSettingsStore()
   const isSelected = selectedJobId === job.id
-  const showPipeline = ['running', 'paused', 'generating', 'needs_review'].includes(job.state)
+  const showPipeline = ['running', 'paused', 'needs_review'].includes(job.state)
   const [hovered, setHovered] = React.useState(false)
 
   const quickAction: { label: string; color?: string; action: () => Promise<void> } | null = (() => {
-    if (job.state === 'running' && job.currentStage !== 'generate')
+    if (job.state === 'running')
       return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
     if (job.state === 'paused')
       return { label: '▶', action: () => window.vid2scribe.resumeJob(job.id) }

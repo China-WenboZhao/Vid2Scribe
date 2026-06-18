@@ -28,9 +28,9 @@ export function confirmSlides(
     : []
 
   updateJobState(db, jobId, {
-    state: 'generating',
+    state: 'running',
     keyframes,
-    currentStage: null,
+    currentStage: 'generate',
     completedStages,
   })
 }

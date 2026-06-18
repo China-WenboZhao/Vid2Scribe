@@ -22,7 +22,7 @@ afterEach(() => {
 })
 
 describe('confirmSlides', () => {
-  it('transitions job to generating state with confirmed keyframes', () => {
+  it('transitions job to running state at generate stage with confirmed keyframes', () => {
     const job = addJob(db, { url: 'https://a.com', title: 'A' })
     updateJobState(db, job.id, { state: 'needs_review', keyframes: ['/tmp/s1.png', '/tmp/s2.png', '/tmp/s3.png'] })
 
@@ -30,9 +30,9 @@ describe('confirmSlides', () => {
     confirmSlides(db, job.id, confirmed, tmpDir)
 
     const updated = getJob(db, job.id)!
-    expect(updated.state).toBe('generating')
+    expect(updated.state).toBe('running')
+    expect(updated.currentStage).toBe('generate')
     expect(updated.keyframes).toEqual(confirmed)
-    expect(updated.currentStage).toBeNull() // generate stage_start event sets it when generation actually begins
   })
 
   it('preserves order of confirmed keyframes', () => {

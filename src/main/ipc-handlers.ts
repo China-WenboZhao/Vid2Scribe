@@ -5,7 +5,7 @@ import { join, basename } from 'path'
 import Database from 'better-sqlite3'
 import {
   addJob, getAllJobs, getJob, updateJobState, updateTitle,
-  deleteJob, getRunningJobs, updateStagePct,
+  deleteJob, updateStagePct,
 } from './db'
 import { SidecarManager } from './sidecar'
 import type { SidecarEvent, AppSettings } from '../renderer/types'
@@ -51,7 +51,17 @@ export function registerIpcHandlers(
     const job = getJob(db, id)
     if (!job) return
     const workDir = getWorkDir(id)
-    sidecar.send({ type: 'resume', jobId: id, url: job.url, workDir })
+    if (job.currentStage === 'generate') {
+      sidecar.send({
+        type: 'generate_notes',
+        jobId: id,
+        workDir,
+        title: job.title,
+        keyframes: job.keyframes,
+      })
+    } else {
+      sidecar.send({ type: 'resume', jobId: id, url: job.url, workDir })
+    }
     updateJobState(db, id, { state: 'running' })
   })
 
@@ -233,16 +243,8 @@ export function registerIpcHandlers(
   })
 }
 
-export function resumeRunningJobs(db: Database.Database, sidecar: SidecarManager): void {
-  // Reset jobs stuck in generating state back to needs_review
-  // (generating = notes LLM call was in-flight when app closed; user must re-confirm slides)
-  db.prepare(`UPDATE jobs SET state = 'needs_review', current_stage = NULL, updated_at = ? WHERE state = 'generating'`).run(Date.now())
-
-  const running = getRunningJobs(db)
-  for (const job of running) {
-    const workDir = getWorkDir(job.id)
-    sidecar.send({ type: 'resume', jobId: job.id, url: job.url, workDir })
-  }
+export function resumeRunningJobs(db: Database.Database, _sidecar: SidecarManager): void {
+  db.prepare(`UPDATE jobs SET state = 'paused', updated_at = ? WHERE state = 'running'`).run(Date.now())
 }
 
 export function forwardSidecarEvents(
@@ -280,8 +282,8 @@ export function forwardSidecarEvents(
         ? completedWithCurrent
         : [...completedWithCurrent, 'review' as const]
       updateJobState(db, event.jobId, {
-        state: 'generating',
-        currentStage: null,
+        state: 'running',
+        currentStage: 'generate',
         completedStages,
         keyframes: event.keyframes ?? [],
       })
@@ -303,13 +305,8 @@ export function forwardSidecarEvents(
       })
     }
   } else if (event.type === 'error') {
-    const errJob = getJob(db, event.jobId)
-    // Jobs that error during notes generation return to needs_review
-    // so the user can re-confirm slides and retry. Other errors pause the job.
-    const nextState = errJob?.state === 'generating' ? 'needs_review' : 'paused'
     updateJobState(db, event.jobId, {
-      state: nextState,
-      currentStage: nextState === 'needs_review' ? null : undefined,
+      state: 'paused',
       errorMessage: event.message,
     })
   } else if (event.type === 'notes_chunk' && event.chunk !== undefined) {

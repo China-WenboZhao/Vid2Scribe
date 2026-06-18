@@ -22,7 +22,7 @@ afterEach(() => {
 describe('applyNotesDone', () => {
   it('transitions job to done and stores notes path', () => {
     const job = addJob(db, { url: 'https://a.com', title: 'A' })
-    updateJobState(db, job.id, { state: 'generating', currentStage: 'generate' })
+    updateJobState(db, job.id, { state: 'running', currentStage: 'generate' })
 
     applyNotesDone(db, job.id, '/work/notes.md')
 

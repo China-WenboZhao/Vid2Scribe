@@ -64,7 +64,7 @@ app.whenReady().then(() => {
   if (initialSettings.apiKeys.openrouter) initialKeys['OPENROUTER_API_KEY'] = initialSettings.apiKeys.openrouter
 
   sidecar = new SidecarManager((event) => {
-    if (win) forwardSidecarEvents(win, db, event, sidecar, settingsPath)
+    if (win && !win.isDestroyed()) forwardSidecarEvents(win, db, event, sidecar, settingsPath)
   })
   sidecar.setDb(db)
   sidecar.setApiKeys(initialKeys)
@@ -77,7 +77,10 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
+  app.quit()
+})
+
+app.on('will-quit', () => {
   sidecar?.stop()
   db?.close()
-  if (process.platform !== 'darwin') app.quit()
 })

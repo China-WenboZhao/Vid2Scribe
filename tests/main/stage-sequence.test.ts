@@ -77,4 +77,16 @@ describe('stage sequence → completedStages', () => {
     expect(result.completedStages).toContain('extract')
     expect(result.currentStage).toBe('review')
   })
+
+  it('error during generate stage sets state to paused, not needs_review', () => {
+    const job = addJob(db, { url: 'https://a.com', title: 'Test' })
+    updateJobState(db, job.id, { state: 'running', currentStage: 'generate' })
+
+    fire(db, { type: 'error', jobId: job.id, message: 'LLM API error' })
+
+    const result = getJob(db, job.id)!
+    expect(result.state).toBe('paused')
+    expect(result.currentStage).toBe('generate')
+    expect(result.errorMessage).toBe('LLM API error')
+  })
 })
