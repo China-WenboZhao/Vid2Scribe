@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { JobRow } from '../../src/renderer/components/ListPanel/JobRow'
@@ -6,9 +7,9 @@ import type { Job } from '../../src/renderer/types'
 
 const makeJob = (overrides: Partial<Job> = {}): Job => ({
   id: 'job-1', url: 'https://youtube.com/watch?v=abc', title: 'CS229 Lec 1',
-  state: 'running', currentStage: 'extract', completedStages: ['download', 'preprocess'],
+  state: 'running', currentStage: 'extract', completedStages: ['download'],
   keyframes: [],
-  queuePosition: null, createdAt: Date.now(), updatedAt: Date.now(), errorMessage: null, notesPath: null, stagePct: 0,
+  createdAt: Date.now(), updatedAt: Date.now(), errorMessage: null, notesPath: null, stagePct: 0,
   ...overrides,
 })
 
@@ -32,19 +33,14 @@ describe('JobRow', () => {
     expect(screen.getByTestId('pipeline-bar')).toBeInTheDocument()
   })
 
-  it('shows queue position for queued job', () => {
-    render(<JobRow job={makeJob({ state: 'queued', queuePosition: 2, currentStage: null })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
-    expect(screen.getByText(/#2/)).toBeInTheDocument()
-  })
-
   it('shows done status for done job', () => {
     render(<JobRow job={makeJob({ state: 'done', currentStage: null })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
     expect(screen.getByText(/Done/)).toBeInTheDocument()
   })
 
-  it('clicking selects the job', () => {
+  it('clicking the pipeline bar selects the job', () => {
     render(<JobRow job={makeJob()} bulkMode={false} checked={false} onCheck={vi.fn()} />)
-    fireEvent.click(screen.getByText('CS229 Lec 1'))
+    fireEvent.click(screen.getByTestId('pipeline-bar'))
     expect(useJobsStore.getState().selectedJobId).toBe('job-1')
   })
 
