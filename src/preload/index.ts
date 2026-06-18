@@ -8,7 +8,6 @@ contextBridge.exposeInMainWorld('vid2scribe', {
   deleteJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:delete', id),
   pauseJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:pause', id),
   resumeJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:resume', id),
-  moveToTop: (id: string): Promise<void> => ipcRenderer.invoke('jobs:moveToTop', id),
 
   // Subscribe to sidecar events from main process
   onJobEvent: (cb: (event: SidecarEvent) => void) => {

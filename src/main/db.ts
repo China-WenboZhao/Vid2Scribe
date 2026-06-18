@@ -10,11 +10,10 @@ export function createDb(dbPath: string): Database.Database {
       id              TEXT PRIMARY KEY,
       url             TEXT NOT NULL,
       title           TEXT NOT NULL,
-      state           TEXT NOT NULL DEFAULT 'queued',
+      state           TEXT NOT NULL DEFAULT 'running',
       current_stage   TEXT,
       completed_stages TEXT NOT NULL DEFAULT '[]',
       keyframes       TEXT NOT NULL DEFAULT '[]',
-      queue_position  INTEGER,
       created_at      INTEGER NOT NULL,
       updated_at      INTEGER NOT NULL,
       error_message   TEXT,
@@ -34,7 +33,6 @@ function rowToJob(row: Record<string, unknown>): Job {
     currentStage: (row.current_stage as Stage | null) ?? null,
     completedStages: JSON.parse(row.completed_stages as string) as Stage[],
     keyframes: JSON.parse((row.keyframes as string) ?? '[]') as string[],
-    queuePosition: (row.queue_position as number | null) ?? null,
     createdAt: row.created_at as number,
     updatedAt: row.updated_at as number,
     errorMessage: (row.error_message as string | null) ?? null,
@@ -46,12 +44,10 @@ function rowToJob(row: Record<string, unknown>): Job {
 export function addJob(db: Database.Database, input: { url: string; title: string }): Job {
   const id = randomUUID()
   const now = Date.now()
-  const maxPos = (db.prepare('SELECT MAX(queue_position) as m FROM jobs WHERE state = ?').get('queued') as { m: number | null }).m
-  const position = (maxPos ?? 0) + 1
   db.prepare(`
-    INSERT INTO jobs (id, url, title, state, completed_stages, keyframes, queue_position, created_at, updated_at, stage_pct)
-    VALUES (?, ?, ?, 'queued', '[]', '[]', ?, ?, ?, 0)
-  `).run(id, input.url, input.title, position, now, now)
+    INSERT INTO jobs (id, url, title, state, completed_stages, keyframes, created_at, updated_at, stage_pct)
+    VALUES (?, ?, ?, 'running', '[]', '[]', ?, ?, 0)
+  `).run(id, input.url, input.title, now, now)
   return getJob(db, id)!
 }
 
@@ -61,13 +57,7 @@ export function getJob(db: Database.Database, id: string): Job | null {
 }
 
 export function getAllJobs(db: Database.Database): Job[] {
-  const rows = db.prepare(`
-    SELECT * FROM jobs
-    ORDER BY
-      CASE WHEN state = 'queued' THEN 0 ELSE 1 END ASC,
-      CASE WHEN state = 'queued' THEN queue_position ELSE NULL END ASC NULLS LAST,
-      created_at DESC
-  `).all() as Record<string, unknown>[]
+  const rows = db.prepare(`SELECT * FROM jobs ORDER BY created_at DESC`).all() as Record<string, unknown>[]
   return rows.map(rowToJob)
 }
 
@@ -85,7 +75,6 @@ export function updateJobState(
     completedStages?: Stage[]
     keyframes?: string[]
     errorMessage?: string | null
-    queuePosition?: number | null
   }
 ): void {
   const job = getJob(db, id)
@@ -96,7 +85,6 @@ export function updateJobState(
     completedStages: patch.completedStages ?? job.completedStages,
     keyframes: patch.keyframes ?? job.keyframes,
     errorMessage: patch.errorMessage !== undefined ? patch.errorMessage : job.errorMessage,
-    queuePosition: patch.queuePosition !== undefined ? patch.queuePosition : job.queuePosition,
   }
   db.prepare(`
     UPDATE jobs SET
@@ -105,7 +93,6 @@ export function updateJobState(
       completed_stages = ?,
       keyframes = ?,
       error_message = ?,
-      queue_position = ?,
       updated_at = ?
     WHERE id = ?
   `).run(
@@ -114,7 +101,6 @@ export function updateJobState(
     JSON.stringify(updated.completedStages),
     JSON.stringify(updated.keyframes),
     updated.errorMessage,
-    updated.queuePosition,
     Date.now(),
     id
   )

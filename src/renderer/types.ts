@@ -1,5 +1,4 @@
 export type JobState =
-  | 'queued'
   | 'running'
   | 'paused'
   | 'needs_review'
@@ -20,7 +19,6 @@ export interface Job {
   currentStage: Stage | null
   completedStages: Stage[]
   keyframes: string[]          // paths to extracted slide PNGs
-  queuePosition: number | null   // null unless state === 'queued'
   createdAt: number              // unix ms
   updatedAt: number
   errorMessage: string | null
@@ -28,7 +26,7 @@ export interface Job {
   stagePct: number             // 0-100, progress within current stage
 }
 
-export type FilterTab = 'all' | 'active' | 'queued' | 'done'
+export type FilterTab = 'all' | 'active' | 'done'
 
 // IPC event emitted by Python sidecar
 export interface SidecarEvent {

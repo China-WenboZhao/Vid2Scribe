@@ -55,9 +55,6 @@ export function registerIpcHandlers(
     updateJobState(db, id, { state: 'running' })
   })
 
-  ipcMain.handle('jobs:moveToTop', (_e, id: string) => {
-    updateJobState(db, id, { queuePosition: 0 })
-  })
 
   ipcMain.handle('slides:getVideoPath', (_e, jobId: string) => {
     const workDir = getWorkDir(jobId)

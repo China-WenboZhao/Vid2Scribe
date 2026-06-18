@@ -12,7 +12,6 @@ interface Props {
 }
 
 function statusText(job: Job): React.ReactNode {
-  if (job.state === 'queued')       return <span style={{ color: 'var(--color-text-disabled)', fontSize: 10 }}>#{job.queuePosition} in queue</span>
   if (job.state === 'paused')       return <span style={{ color: 'var(--color-text-disabled)', fontSize: 10 }}>▶ Paused</span>
   if (job.state === 'needs_review') return <span style={{ color: 'var(--color-warning)', fontSize: 10 }}>✎ Review slides</span>
   if (job.state === 'done')         return <span style={{ color: 'var(--color-success)', fontSize: 10 }}>✓ Done</span>
@@ -31,8 +30,6 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
       return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
     if (job.state === 'paused')
       return { label: '▶', action: () => window.vid2scribe.resumeJob(job.id) }
-    if (job.state === 'queued')
-      return { label: '↑ Top', action: () => window.vid2scribe.moveToTop(job.id) }
     if (job.state === 'needs_review')
       return { label: 'Review →', color: 'var(--color-warning)', action: async () => setSelectedJobId(job.id) }
     if (job.state === 'done') {
@@ -77,7 +74,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
           : hovered
           ? 'rgba(0,0,0,0.04)'
           : 'transparent',
-        opacity: job.state === 'queued' ? 0.65 : 1,
+        opacity: 1,
       }}
     >
       {/* Checkbox */}

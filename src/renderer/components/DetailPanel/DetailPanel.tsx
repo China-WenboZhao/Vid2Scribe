@@ -20,12 +20,6 @@ export function DetailPanel() {
       {['running', 'paused', 'generating'].includes(job.state) && (
         <SpinnerView job={job} />
       )}
-      {job.state === 'queued' && (
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-primary)' }}>{job.title}</div>
-          <div style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-tertiary)' }}>#{job.queuePosition} in queue</div>
-        </div>
-      )}
       {job.state === 'needs_review' && (
         <SlidesReviewView job={job} />
       )}
