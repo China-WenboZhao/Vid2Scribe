@@ -8,7 +8,6 @@ export type JobState =
 
 export type Stage =
   | 'download'
-  | 'preprocess'
   | 'extract'
   | 'review'
   | 'generate'
@@ -47,7 +46,7 @@ export interface SidecarEvent {
 
 // Commands sent TO the sidecar via stdin
 export interface SidecarCommand {
-  type: 'start' | 'pause' | 'resume' | 'cancel' | 'generate_notes'
+  type: 'start' | 'pause' | 'resume' | 'delete' | 'generate_notes'
   jobId: string
   url?: string
   workDir?: string

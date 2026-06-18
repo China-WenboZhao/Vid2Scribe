@@ -37,7 +37,7 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle('jobs:delete', (_e, id: string) => {
-    sidecar.send({ type: 'cancel', jobId: id })
+    sidecar.send({ type: 'delete', jobId: id, workDir: getWorkDir(id) })
     deleteJob(db, id)
   })
 
@@ -260,7 +260,7 @@ export function forwardSidecarEvents(
     if (!job) return
     // All pipeline stages before the new one are complete by definition —
     // mark them done regardless of what currentStage was (handles null after errors/restarts).
-    const PIPELINE_ORDER: Stage[] = ['download', 'preprocess', 'extract', 'review', 'generate']
+    const PIPELINE_ORDER: Stage[] = ['download', 'extract', 'review', 'generate']
     const newIdx = PIPELINE_ORDER.indexOf(event.stage)
     const priorStages = PIPELINE_ORDER.slice(0, newIdx)
     const completed = [...new Set([...job.completedStages, ...priorStages])]

@@ -46,30 +46,30 @@ def test_mark_stage_complete(work_dir):
         job_id="job-1",
         url="https://example.com",
         completed_stages=["download"],
-        current_stage="preprocess",
+        current_stage="extract",
         title=None,
         keyframes=[],
     )
     write_checkpoint(work_dir, cp)
-    mark_stage_complete(work_dir, "preprocess", next_stage="extract")
+    mark_stage_complete(work_dir, "extract", next_stage="review")
     loaded = read_checkpoint(work_dir)
-    assert "preprocess" in loaded.completed_stages
-    assert loaded.current_stage == "extract"
+    assert "extract" in loaded.completed_stages
+    assert loaded.current_stage == "review"
 
 
 def test_mark_stage_complete_final_stage(work_dir):
     cp = CheckpointData(
         job_id="job-1",
         url="https://example.com",
-        completed_stages=["download", "preprocess"],
-        current_stage="extract",
+        completed_stages=["download", "extract"],
+        current_stage="review",
         title="My Lecture",
         keyframes=[],
     )
     write_checkpoint(work_dir, cp)
-    mark_stage_complete(work_dir, "extract", next_stage=None)
+    mark_stage_complete(work_dir, "review", next_stage=None)
     loaded = read_checkpoint(work_dir)
-    assert "extract" in loaded.completed_stages
+    assert "review" in loaded.completed_stages
     assert loaded.current_stage is None
 
 

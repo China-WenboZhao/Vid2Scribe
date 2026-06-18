@@ -107,7 +107,7 @@ def _classify_frames(
             # pct=0 → bar shows the stage as active (indeterminate), never moves
             # backward. detail still carries the live frame count for the log.
             if on_progress:
-                on_progress(job_id, "preprocess", 0, f"{done}/{total_known} frames classified")
+                on_progress(job_id, "extract", 0, f"{done}/{total_known} frames classified")
             if on_checkpoint:
                 on_checkpoint(kept, done)
 
@@ -158,13 +158,13 @@ def run_preprocess(
     cp = load_checkpoint(work_dir, job_id=job_id, url="")
 
     if cp.preprocess["done"]:
-        on_stage(job_id, "preprocess")
+        on_stage(job_id, "extract")
         return []  # caller uses checkpoint data directly for extract stage
 
     if StopQueue.is_stop(stop):
         raise StopIteration("stopped before preprocess")
 
-    on_stage(job_id, "preprocess")
+    on_stage(job_id, "extract")
 
     # Step 1: sample frames — skip if already done
     samples_dir = work_dir / "_samples"
@@ -178,7 +178,7 @@ def run_preprocess(
         n_sampled = len(frame_paths)
         update_preprocess_sampling_done(work_dir, cp, total_frames=n_sampled)
 
-    on_progress(job_id, "preprocess", 0, f"sampled {n_sampled} frames")
+    on_progress(job_id, "extract", 0, f"sampled {n_sampled} frames")
 
     if StopQueue.is_stop(stop):
         raise StopIteration("stopped after sampling")
@@ -284,7 +284,7 @@ def run_preprocess(
     groups = _group_by_cnn_cosine(all_kept, cnn_dedup_threshold=cnn_dedup_threshold)
     n_groups = len(groups)
 
-    on_progress(job_id, "preprocess", 0,
+    on_progress(job_id, "extract", 0,
                 f"formed {n_groups} groups from {len(all_kept)} slide frames")
 
     update_preprocess_progress(
@@ -296,5 +296,5 @@ def run_preprocess(
         groups=[[f.index for f in g] for g in groups],
     )
     mark_stage_done(work_dir, cp, "preprocess", next_stage="extract")
-    on_progress(job_id, "preprocess", 0, "preprocess complete")
+    on_progress(job_id, "extract", 0, "preprocess complete")
     return groups

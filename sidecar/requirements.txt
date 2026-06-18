@@ -1,2 +1,1 @@
-# No third-party deps in Plan 1 stub
-# Plan 2 adds: torch torchvision yt-dlp
+openai>=1.0.0

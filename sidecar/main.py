@@ -5,7 +5,7 @@ Protocol:
     {"type": "start",         "jobId": "...", "url": "...", "workDir": "..."}
     {"type": "pause",         "jobId": "..."}
     {"type": "resume",        "jobId": "...", "url": "...", "workDir": "..."}
-    {"type": "cancel",        "jobId": "..."}
+    {"type": "delete",        "jobId": "...", "workDir": "..."}
     {"type": "generate_notes","jobId": "...", "workDir": "...", "title": "...", "keyframes": [...]}
 
   stdout -> JSON events (one per line):
@@ -37,7 +37,7 @@ def emit(event: dict) -> None:
         print(json.dumps(event), flush=True)
 
 
-def handle_start(job_id: str, url: str, work_dir: str, stop_events: dict) -> None:
+def handle_start(job_id: str, url: str, work_dir: str, stop_events: dict, delete_dirs: dict) -> None:
     existing = stop_events.get(job_id)
     if existing:
         existing.set()
@@ -74,14 +74,23 @@ def handle_start(job_id: str, url: str, work_dir: str, stop_events: dict) -> Non
         except Exception as exc:
             emit({"type": "error", "jobId": job_id, "message": str(exc)})
         finally:
-            if stop_events.get(job_id) is stop:
-                stop_events.pop(job_id, None)
+            _maybe_wipe(job_id, stop_events, stop, delete_dirs)
 
     threading.Thread(target=run, daemon=True).start()
 
 
+def _maybe_wipe(job_id: str, stop_events: dict, stop: threading.Event, delete_dirs: dict) -> None:
+    """Called from finally blocks — rmtree work dir if this job was deleted."""
+    if stop_events.get(job_id) is stop:
+        stop_events.pop(job_id, None)
+    wipe = delete_dirs.pop(job_id, None)
+    if wipe:
+        import shutil as _shutil
+        _shutil.rmtree(wipe, ignore_errors=True)
+
+
 def handle_generate_notes(
-    job_id: str, work_dir: str, title: str, keyframes: list, stop_events: dict
+    job_id: str, work_dir: str, title: str, keyframes: list, stop_events: dict, delete_dirs: dict
 ) -> None:
     existing = stop_events.get(job_id)
     if existing:
@@ -107,20 +116,22 @@ def handle_generate_notes(
                 keyframes=keyframes,
                 work_dir=work_path,
                 on_chunk=on_chunk,
+                stop=stop,
             )
             if not stop.is_set():
                 emit({"type": "notes_done", "jobId": job_id, "notesPath": notes_path})
         except Exception as exc:
-            emit({"type": "error", "jobId": job_id, "message": str(exc)})
+            if not stop.is_set():
+                emit({"type": "error", "jobId": job_id, "message": str(exc)})
         finally:
-            if stop_events.get(job_id) is stop:
-                stop_events.pop(job_id, None)
+            _maybe_wipe(job_id, stop_events, stop, delete_dirs)
 
     threading.Thread(target=run, daemon=True).start()
 
 
 def main(stdin: IO[str] = sys.stdin) -> None:
     stop_events: dict[str, threading.Event] = {}
+    delete_dirs: dict[str, str] = {}  # jobId -> workDir pending rmtree on thread exit
     for raw in stdin:
         raw = raw.strip()
         if not raw:
@@ -139,6 +150,7 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                 cmd.get("url", ""),
                 cmd.get("workDir", ""),
                 stop_events,
+                delete_dirs,
             )
         elif t == "generate_notes":
             handle_generate_notes(
@@ -147,11 +159,25 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                 cmd.get("title", ""),
                 cmd.get("keyframes", []),
                 stop_events,
+                delete_dirs,
             )
-        elif t in ("pause", "cancel"):
+        elif t == "pause":
             ev = stop_events.get(job_id)
             if ev:
                 ev.set()
+        elif t == "delete":
+            work_dir = cmd.get("workDir", "")
+            ev = stop_events.get(job_id)
+            if ev:
+                # Thread is running — mark for cleanup, thread's finally will rmtree
+                if work_dir:
+                    delete_dirs[job_id] = work_dir
+                ev.set()
+            else:
+                # No thread running (paused/queued) — rmtree immediately
+                if work_dir:
+                    import shutil as _shutil
+                    _shutil.rmtree(work_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

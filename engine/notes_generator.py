@@ -14,10 +14,10 @@ PREFERRED_AI_BACKEND env var overrides auto-detection.
 """
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -108,6 +108,7 @@ def _run_with_claude_cli(
     prompt: str,
     work_dir: Path,
     on_chunk: Callable[[str], None],
+    stop: Optional[threading.Event] = None,
 ) -> str:
     """Run generation via claude CLI and write notes.md. Returns notes path."""
     notes_file = work_dir / "notes.md"
@@ -128,11 +129,18 @@ def _run_with_claude_cli(
 
     full_content = []
     for chunk in proc.stdout:
+        if stop is not None and stop.is_set():
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            break
         on_chunk(chunk)
         full_content.append(chunk)
     proc.wait()
 
-    if proc.returncode != 0:
+    if proc.returncode != 0 and (stop is None or not stop.is_set()):
         raise RuntimeError(
             f"Notes generation failed: claude exited with exit code {proc.returncode}"
         )
@@ -158,63 +166,33 @@ def _run_with_openai_api(
     model: str = "gpt-4o",
     base_url: Optional[str] = None,
     api_key_env: str = "OPENAI_API_KEY",
+    stop: Optional[threading.Event] = None,
 ) -> str:
-    """Run generation via OpenAI-compatible API. Falls back to curl if SDK unavailable."""
+    """Run generation via OpenAI-compatible API. Requires the openai SDK."""
+    import openai
+
     notes_file = work_dir / "notes.md"
     tmp_file = work_dir / "notes.md.tmp"
 
     api_key = os.environ.get(api_key_env, "")
-    url = (base_url or "https://api.openai.com") + "/v1/chat/completions"
-
-    try:
-        import openai
-        client = openai.OpenAI(
-            api_key=api_key,
-            base_url=base_url or "https://api.openai.com/v1",
-        )
-        full_content = []
-        with client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": prompt}],
-            stream=True,
-        ) as stream:
-            for event in stream:
-                chunk_text = event.choices[0].delta.content or ""
-                if chunk_text:
-                    on_chunk(chunk_text)
-                    full_content.append(chunk_text)
-        content = "".join(full_content)
-    except ImportError:
-        payload = json.dumps({
-            "model": model,
-            "messages": [{"role": "user", "content": prompt}],
-            "stream": False,
-            "max_tokens": 4096,
-        })
-        # Anthropic uses x-api-key header, others use Authorization: Bearer
-        if api_key_env == "ANTHROPIC_API_KEY":
-            auth_headers = [
-                "-H", f"x-api-key: {api_key}",
-                "-H", "anthropic-version: 2023-06-01",
-            ]
-            actual_url = "https://api.anthropic.com/v1/messages"
-        else:
-            auth_headers = ["-H", f"Authorization: Bearer {api_key}"]
-            actual_url = url
-        result = subprocess.run(
-            ["curl", "-s", "-X", "POST", actual_url,
-             *auth_headers,
-             "-H", "Content-Type: application/json",
-             "-d", payload],
-            capture_output=True, text=True, timeout=120,
-        )
-        data = json.loads(result.stdout)
-        # Anthropic returns {"content": [{"text": "..."}]}, OpenAI returns {"choices": [{"message": {"content": "..."}}]}
-        if "content" in data:
-            content = data["content"][0]["text"]
-        else:
-            content = data["choices"][0]["message"]["content"]
-        on_chunk(content)
+    client = openai.OpenAI(
+        api_key=api_key,
+        base_url=base_url or "https://api.openai.com/v1",
+    )
+    full_content = []
+    with client.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": prompt}],
+        stream=True,
+    ) as stream:
+        for event in stream:
+            if stop is not None and stop.is_set():
+                break
+            chunk_text = event.choices[0].delta.content or ""
+            if chunk_text:
+                on_chunk(chunk_text)
+                full_content.append(chunk_text)
+    content = "".join(full_content)
 
     tmp_file.write_text(content, encoding="utf-8")
     os.replace(tmp_file, notes_file)
@@ -226,6 +204,7 @@ def generate_notes(
     keyframes: list[str],
     work_dir: Path,
     on_chunk: Callable[[str], None],
+    stop: Optional[threading.Event] = None,
 ) -> str:
     """Stream notes generation and write result to notes.md.
 
@@ -236,23 +215,24 @@ def generate_notes(
     btype = backend["type"]
 
     if btype == "claude-cli":
-        return _run_with_claude_cli(backend["bin"], prompt, work_dir, on_chunk)
+        return _run_with_claude_cli(backend["bin"], prompt, work_dir, on_chunk, stop=stop)
     elif btype == "anthropic":
-        # Use Anthropic's OpenAI-compatible Messages API endpoint
         return _run_with_openai_api(
             prompt, work_dir, on_chunk,
             model="claude-opus-4-5-20251001",
             base_url="https://api.anthropic.com",
             api_key_env="ANTHROPIC_API_KEY",
+            stop=stop,
         )
     elif btype == "openai":
-        return _run_with_openai_api(prompt, work_dir, on_chunk, model="gpt-4o")
+        return _run_with_openai_api(prompt, work_dir, on_chunk, model="gpt-4o", stop=stop)
     elif btype == "openrouter":
         return _run_with_openai_api(
             prompt, work_dir, on_chunk,
             model="openai/gpt-4o",
             base_url="https://openrouter.ai/api",
             api_key_env="OPENROUTER_API_KEY",
+            stop=stop,
         )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")

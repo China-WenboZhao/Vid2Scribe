@@ -64,7 +64,7 @@ def test_run_preprocess_emits_stage_event(work_dir):
             job_id="j1", on_stage=lambda jid, s: stages.append(s),
             on_progress=lambda jid, s, pct, d: None,
         )
-    assert "preprocess" in stages
+    assert "extract" in stages
 
 
 def test_run_preprocess_writes_checkpoint(work_dir):
@@ -247,7 +247,7 @@ def test_mid_classify_checkpoint_saves_processed_frame_count(work_dir):
                     cnn_feat=np.ones(512, dtype=np.float32),
                 ))
             if on_progress and (i + 1) % CHECKPOINT_EVERY == 0:
-                on_progress(job_id, "preprocess", 10, "progress")
+                on_progress(job_id, "extract", 10, "progress")
         return frames, ["slide" if i % 2 == 0 else "other" for i in range(len(frame_paths))]
 
     with patch("engine.pipeline.preprocess._classify_frames", partial_classify), \

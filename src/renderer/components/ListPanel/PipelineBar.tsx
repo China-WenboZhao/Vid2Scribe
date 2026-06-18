@@ -1,9 +1,9 @@
 import React from 'react'
 import type { Stage } from '../../types'
 
-const STAGES: Stage[] = ['download', 'preprocess', 'extract', 'review', 'generate']
+const STAGES: Stage[] = ['download', 'extract', 'review', 'generate']
 const LABELS: Record<Stage, string> = {
-  download: 'DL', preprocess: 'PRE', extract: 'EXT', review: 'REV', generate: 'GEN',
+  download: 'DL', extract: 'EXT', review: 'REV', generate: 'GEN',
 }
 
 interface Props {
