@@ -4,15 +4,16 @@ import { useSettingsStore } from '../../store/settings'
 import { PipelineBar } from './PipelineBar'
 import type { Job } from '../../types'
 
-const WAITING_STAGE_LABEL: Record<string, string> = {
-  download: 'DL',
-  extract: 'EXT',
-  generate: 'GEN',
-}
+const STAGE_LABEL: Record<string, string> = { download: 'DL', extract: 'EXT', generate: 'GEN' }
 
 function statusText(job: Job): React.ReactNode {
+  if (job.state === 'running') {
+    const stageLabel = job.currentStage ? (STAGE_LABEL[job.currentStage] ?? '') : ''
+    const label = stageLabel ? `In Progress · ${stageLabel}` : 'In Progress'
+    return <span style={{ color: 'var(--color-accent)', fontSize: 10 }}>⟳ {label}</span>
+  }
   if (job.state === 'waiting') {
-    const stageLabel = job.currentStage ? (WAITING_STAGE_LABEL[job.currentStage] ?? '') : ''
+    const stageLabel = job.currentStage ? (STAGE_LABEL[job.currentStage] ?? '') : ''
     const label = stageLabel ? `Waiting Resource · ${stageLabel}` : 'Waiting Resource'
     return <span style={{ color: 'var(--color-warning)', fontSize: 10 }}>⏳ {label}</span>
   }

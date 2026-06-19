@@ -30,7 +30,8 @@ export function SpinnerView({ job }: Props) {
         border: '3px solid var(--color-surface-3)',
         borderTopColor: isPurple ? 'var(--color-purple)' : 'var(--color-accent)',
         borderRadius: '50%',
-        animation: 'spin 0.8s linear infinite',
+        animation: job.state === 'waiting' ? 'none' : 'spin 0.8s linear infinite',
+        opacity: job.state === 'waiting' ? 0.4 : 1,
       }} />
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       <div style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-primary)' }}>
@@ -40,10 +41,10 @@ export function SpinnerView({ job }: Props) {
         {job.state === 'paused'
           ? 'Paused'
           : job.state === 'waiting'
-          ? `Waiting for ${job.currentStage === 'generate' ? 'LLM' : 'CPU'} slot…`
+          ? `Waiting Resource · ${{ download: 'DL', extract: 'EXT', generate: 'GEN' }[job.currentStage ?? ''] ?? '…'}`
           : job.currentStage === 'generate'
-          ? 'Generating notes…'
-          : 'Working on it…'}
+          ? 'In Progress · GEN'
+          : `In Progress · ${{ download: 'DL', extract: 'EXT' }[job.currentStage ?? ''] ?? '…'}`}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
         {['running', 'waiting'].includes(job.state) && (
