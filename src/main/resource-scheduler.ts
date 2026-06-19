@@ -1,6 +1,6 @@
 import type { Job } from '../renderer/types'
 
-type SlotStage = 'download' | 'extract' | 'generate'
+export type SlotStage = 'download' | 'extract' | 'generate'
 
 interface StageConfig {
   limit: number
@@ -63,36 +63,6 @@ export class ResourceScheduler {
     }
     // Queue empty: just decrement.
     cfg.active = Math.max(0, cfg.active - 1)
-    return null
-  }
-
-  /**
-   * Remove a job from any waiting queue (for pause or delete).
-   * If the job was actively running (not in any queue), the active count is
-   * decremented and the next waiter (if any) is promoted — but the caller is
-   * responsible for actually starting the promoted job.
-   *
-   * Returns the promoted job (if one was waiting) or null.
-   */
-  remove(jobId: string): Job | null {
-    for (const cfg of Object.values(this.stages)) {
-      const idx = cfg.queue.findIndex(j => j.id === jobId)
-      if (idx !== -1) {
-        // Job was waiting — remove from queue, no slot to release.
-        cfg.queue.splice(idx, 1)
-        return null
-      }
-    }
-    // Job was not in any queue — assume it was actively running.
-    // Release its slot and promote next waiter.
-    for (const cfg of Object.values(this.stages)) {
-      // We don't know which stage was active, so scan all stages.
-      // The caller knows the stage; but to keep the API simple we release
-      // the first stage that has active > 0 and a matching potential.
-      // Actually: the caller passes jobId but not stage. We must find the
-      // right stage. We can't know for certain without tracking active jobs.
-      // Design decision: expose a removeActive(jobId, stage) variant below.
-    }
     return null
   }
 
