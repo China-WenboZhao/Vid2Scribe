@@ -80,7 +80,6 @@ export function SlidesReviewView({ job }: Props) {
     try {
       const confirmedKeyframes = keyframesFromSlides(slides)
       await window.vid2scribe.confirmSlides(job.id, confirmedKeyframes)
-      await window.vid2scribe.generateNotes(job.id)
       const jobs = await window.vid2scribe.getJobs()
       setJobs(jobs)
     } catch (err) {
