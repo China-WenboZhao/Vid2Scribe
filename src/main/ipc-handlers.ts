@@ -375,11 +375,7 @@ export function forwardSidecarEvents(
     ]
 
     if (job.currentStage === 'download') {
-      // Download complete — release slot, promote next DL waiter
-      const promoted = scheduler.release('download')
-      if (promoted) promoteWaiter(db, sidecar, 'download', promoted, win)
-
-      // Transition job to extract
+      // Transition this job to extract first, then promote next DL waiter
       const freshJob = getJob(db, event.jobId)
       if (!freshJob) return
       const acquired = scheduler.acquire('extract', freshJob)
@@ -390,11 +386,11 @@ export function forwardSidecarEvents(
         updateJobState(db, freshJob.id, { state: 'waiting', currentStage: 'extract', completedStages: completedWithCurrent })
       }
 
-    } else if (job.currentStage === 'extract') {
-      // Extract complete — release slot, promote next EXT waiter
-      const promoted = scheduler.release('extract')
-      if (promoted) promoteWaiter(db, sidecar, 'extract', promoted, win)
+      // Release DL slot and promote next DL waiter (after this job's state is updated)
+      const promoted = scheduler.release('download')
+      if (promoted) promoteWaiter(db, sidecar, 'download', promoted, win)
 
+    } else if (job.currentStage === 'extract') {
       const keyframes = event.keyframes ?? []
       const settings = readSettings(settingsPath)
 
@@ -437,16 +433,20 @@ export function forwardSidecarEvents(
         })
       }
 
-    } else if (job.currentStage === 'generate') {
-      // Generate complete — release slot, promote next GEN waiter
-      const promoted = scheduler.release('generate')
-      if (promoted) promoteWaiter(db, sidecar, 'generate', promoted, win)
+      // Release EXT slot and promote next EXT waiter (after this job's state is updated)
+      const promotedExt = scheduler.release('extract')
+      if (promotedExt) promoteWaiter(db, sidecar, 'extract', promotedExt, win)
 
+    } else if (job.currentStage === 'generate') {
+      // Generate complete — release slot after updating this job's state
       if (event.notesPath) {
         applyNotesDone(db, event.jobId, event.notesPath)
       } else {
         updateJobState(db, event.jobId, { state: 'done', currentStage: null })
       }
+
+      const promotedGen = scheduler.release('generate')
+      if (promotedGen) promoteWaiter(db, sidecar, 'generate', promotedGen, win)
     }
 
   } else if (event.type === 'error') {
