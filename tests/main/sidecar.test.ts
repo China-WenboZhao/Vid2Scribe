@@ -28,4 +28,17 @@ describe('parseSidecarLine', () => {
     const line = JSON.stringify({ type: 'error', jobId: 'abc', message: 'oops' })
     expect(parseSidecarLine(line)).toEqual({ type: 'error', jobId: 'abc', message: 'oops' })
   })
+
+  it('returns null for two concatenated JSON objects on one line (pipe coalescing scenario)', () => {
+    // Two rapid emits may arrive as one readline chunk if the OS pipe buffers them.
+    // parseSidecarLine must return null rather than crashing — the leading \n in emit() prevents this.
+    const line = JSON.stringify({ type: 'done', jobId: 'aaa' }) + JSON.stringify({ type: 'done', jobId: 'bbb' })
+    expect(parseSidecarLine(line)).toBeNull()
+  })
+
+  it('parses a line that has a leading newline trimmed (emit defensive prefix)', () => {
+    // emit() writes "\n{...}\n" — readline delivers the JSON part after trimming
+    const line = '  ' + JSON.stringify({ type: 'done', jobId: 'abc' }) + '  '
+    expect(parseSidecarLine(line)).toEqual({ type: 'done', jobId: 'abc' })
+  })
 })

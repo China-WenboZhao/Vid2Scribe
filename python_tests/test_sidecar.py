@@ -96,3 +96,41 @@ def test_start_generate_stage_emits_stage_start():
     # Should emit stage_start:generate (emitted inside generate_notes)
     # or an error if no AI backend is configured — either is acceptable here
     assert len(events) >= 0  # sidecar must not crash
+
+
+def test_emit_each_event_on_its_own_line():
+    """Each emitted JSON event must be on its own line with no other JSON on the same line.
+
+    Guards against the pipe-coalescing bug where two rapid emits arrive as one
+    readline chunk: {"type":"done","jobId":"a"}{"type":"done","jobId":"b"}
+    which JSON.parse cannot handle.
+    """
+    with tempfile.TemporaryDirectory() as work_dir:
+        proc = subprocess.Popen(
+            [sys.executable, str(SIDECAR)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        # Send two rapid start commands for different jobs
+        proc.stdin.write(json.dumps({
+            "type": "start", "jobId": "emit-test-1", "stage": "download",
+            "url": "https://example.com", "workDir": work_dir,
+        }) + "\n")
+        proc.stdin.write(json.dumps({
+            "type": "start", "jobId": "emit-test-2", "stage": "download",
+            "url": "https://example.com", "workDir": work_dir,
+        }) + "\n")
+        proc.stdin.flush()
+        time.sleep(0.5)
+        proc.terminate()
+        out, _ = proc.communicate(timeout=3)
+
+    # Every non-empty line must be valid standalone JSON
+    for line in out.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parsed = json.loads(line)  # raises if two JSON objects are on one line
+        assert "type" in parsed
+        assert "jobId" in parsed
