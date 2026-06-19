@@ -1,10 +1,11 @@
-import { app, BrowserWindow, protocol } from 'electron'
+import { app, BrowserWindow, protocol, dialog } from 'electron'
 import { join } from 'path'
 import { cpus } from 'os'
 import Database from 'better-sqlite3'
 import { createDb } from './db'
 import { SidecarManager } from './sidecar'
 import { registerIpcHandlers, forwardSidecarEvents, resumeRunningJobs } from './ipc-handlers'
+import { getAllJobs } from './db'
 import { registerFileProtocol } from './protocol'
 import { readSettings } from './settings'
 import { ResourceScheduler } from './resource-scheduler'
@@ -43,6 +44,23 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  })
+
+  win.on('close', async (e) => {
+    const activeJobs = getAllJobs(db).filter(j => ['running', 'waiting'].includes(j.state))
+    if (activeJobs.length === 0) return
+
+    e.preventDefault()
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      title: 'Active jobs running',
+      message: `${activeJobs.length} job${activeJobs.length > 1 ? 's are' : ' is'} still in progress.`,
+      detail: 'Closing the app will pause them. You can resume later.',
+      buttons: ['Cancel', 'Pause & Close'],
+      defaultId: 1,
+      cancelId: 0,
+    })
+    if (response === 1) app.exit(0)
   })
 
   if (process.env.NODE_ENV === 'development') {
