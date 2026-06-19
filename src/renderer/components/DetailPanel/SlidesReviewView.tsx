@@ -75,7 +75,7 @@ export function SlidesReviewView({ job }: Props) {
     }
   }
 
-  const handleGenerateNotes = async () => {
+  const handleConfirmSlides = async () => {
     setConfirming(true)
     try {
       const confirmedKeyframes = keyframesFromSlides(slides)
@@ -104,7 +104,7 @@ export function SlidesReviewView({ job }: Props) {
         <div className="slides-review-spacer" />
         <button
           className="btn-primary"
-          onClick={handleGenerateNotes}
+          onClick={handleConfirmSlides}
           disabled={confirming || activeCount === 0}
         >
           {confirming ? 'Starting…' : 'Generate Notes →'}

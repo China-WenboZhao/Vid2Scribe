@@ -110,7 +110,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
           {job.title}
         </div>
         {showPipeline && <PipelineBar completedStages={job.completedStages} currentStage={job.currentStage} jobState={job.state} />}
-        {statusText(job) && <div style={{ marginTop: 2 }}>{statusText(job)}</div>}
+        {(() => { const st = statusText(job); return st ? <div style={{ marginTop: 2 }}>{st}</div> : null })()}
       </div>
 
       {/* Quick action */}

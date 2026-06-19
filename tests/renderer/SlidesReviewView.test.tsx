@@ -10,7 +10,7 @@ const makeJob = (overrides: Partial<Job> = {}): Job => ({
   title: 'CS229 Lec 1',
   state: 'needs_review',
   currentStage: null,
-  completedStages: ['download', 'preprocess', 'extract'],
+  completedStages: ['download', 'extract'],
   keyframes: [
     '/work/slide_001_1.00s.png',
     '/work/slide_002_5.00s.png',
@@ -31,7 +31,6 @@ beforeEach(() => {
     confirmSlides: vi.fn().mockResolvedValue(makeJob({ state: 'running' })),
     captureFrame: vi.fn().mockResolvedValue('/work/slide_added_8000.png'),
     getJobs: vi.fn().mockResolvedValue([]),
-    generateNotes: vi.fn().mockResolvedValue(undefined),  // ← add this
   })
 })
 

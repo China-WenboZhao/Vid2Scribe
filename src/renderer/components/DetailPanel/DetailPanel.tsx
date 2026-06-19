@@ -17,7 +17,7 @@ export function DetailPanel() {
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--color-surface)', overflow: 'hidden' }}>
-      {['running', 'paused'].includes(job.state) && (
+      {['running', 'waiting', 'paused'].includes(job.state) && (
         <SpinnerView job={job} />
       )}
       {job.state === 'needs_review' && (
@@ -25,9 +25,6 @@ export function DetailPanel() {
       )}
       {job.state === 'done' && (
         <NotesEditorView job={job} />
-      )}
-      {job.state === 'waiting' && (
-        <EmptyState />
       )}
     </div>
   )

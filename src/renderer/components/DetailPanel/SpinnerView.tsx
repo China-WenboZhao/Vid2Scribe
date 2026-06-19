@@ -39,12 +39,14 @@ export function SpinnerView({ job }: Props) {
       <div style={{ fontSize: 'var(--text-base)', color: 'var(--color-text-tertiary)' }}>
         {job.state === 'paused'
           ? 'Paused'
+          : job.state === 'waiting'
+          ? `Waiting for ${job.currentStage === 'generate' ? 'LLM' : 'CPU'} slot…`
           : job.currentStage === 'generate'
           ? 'Generating notes…'
           : 'Working on it…'}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-        {job.state === 'running' && (
+        {['running', 'waiting'].includes(job.state) && (
           <button
             onClick={handlePause}
             style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-2)', color: 'var(--color-text-secondary)', border: 'none', cursor: 'pointer' }}
