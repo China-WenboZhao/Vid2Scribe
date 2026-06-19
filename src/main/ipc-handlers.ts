@@ -68,22 +68,24 @@ function waitJobStage(
 
 /**
  * Promote the next waiter for a stage (called after release returns a job).
+ * Sends a synthetic job:event so the renderer refreshes the promoted job's state.
  */
 function promoteWaiter(
   db: Database.Database,
   sidecar: SidecarManager,
   stage: SlotStage,
   promoted: Job,
+  win: BrowserWindow,
 ): void {
-  // Re-fetch from DB to get latest state (keyframes may have been updated)
   const fresh = getJob(db, promoted.id)
   if (!fresh) return
   startJobStage(db, sidecar, fresh, stage)
+  win.webContents.send('job:event', { type: 'stage_start', jobId: fresh.id, stage })
 }
 
 export function registerIpcHandlers(
   db: Database.Database,
-  _win: BrowserWindow,
+  win: BrowserWindow,
   sidecar: SidecarManager,
   settingsPath: string,
   scheduler: ResourceScheduler,
@@ -113,7 +115,7 @@ export function registerIpcHandlers(
         scheduler.removeWaiting(id)
       } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
         const promoted = scheduler.removeActive(stage as SlotStage)
-        if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted)
+        if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted, win)
       }
     }
     sidecar.send({ type: 'delete', jobId: id, workDir: getWorkDir(id) })
@@ -131,7 +133,7 @@ export function registerIpcHandlers(
     } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
       // Job was running — release slot and promote next waiter
       const promoted = scheduler.removeActive(stage as SlotStage)
-      if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted)
+      if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted, win)
     }
 
     sidecar.send({ type: 'pause', jobId: id })
