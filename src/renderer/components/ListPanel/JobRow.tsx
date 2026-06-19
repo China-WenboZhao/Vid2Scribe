@@ -15,7 +15,7 @@ function statusText(job: Job): React.ReactNode {
   if (job.state === 'waiting') {
     const stageLabel = job.currentStage ? (STAGE_LABEL[job.currentStage] ?? '') : ''
     const label = stageLabel ? `Waiting Resource · ${stageLabel}` : 'Waiting Resource'
-    return <span style={{ color: 'var(--color-warning)', fontSize: 10 }}>⏳ {label}</span>
+    return <span style={{ color: 'var(--color-purple)', fontSize: 10 }}>⏳ {label}</span>
   }
   if (job.state === 'paused')       return <span style={{ color: 'var(--color-text-disabled)', fontSize: 10 }}>▶ Paused</span>
   if (job.state === 'needs_review') return <span style={{ color: 'var(--color-warning)', fontSize: 10 }}>✎ Review slides</span>

@@ -14,6 +14,8 @@ interface Props {
 
 export function PipelineBar({ completedStages, currentStage, jobState }: Props) {
   const isWaiting = jobState === 'waiting'
+  const isPaused = jobState === 'paused'
+  const isNeedsReview = jobState === 'needs_review'
 
   return (
     <div data-testid="pipeline-bar" style={{ display: 'flex', marginTop: 5 }}>
@@ -21,8 +23,14 @@ export function PipelineBar({ completedStages, currentStage, jobState }: Props) 
         const isDone = completedStages.includes(stage)
         const isCurrent = currentStage === stage
         const isWaitingStage = isCurrent && isWaiting
+        const isPausedStage = isCurrent && isPaused
+        const isNeedsReviewStage = isCurrent && isNeedsReview
 
         const barColor = isWaitingStage
+          ? 'var(--color-purple)'
+          : isPausedStage
+          ? 'rgba(0, 113, 227, 0.4)'
+          : isNeedsReviewStage
           ? 'var(--color-warning)'
           : isCurrent
           ? 'var(--color-accent)'
@@ -31,12 +39,16 @@ export function PipelineBar({ completedStages, currentStage, jobState }: Props) 
           : 'var(--color-surface-3)'
 
         const labelColor = isWaitingStage
+          ? 'var(--color-purple)'
+          : isPausedStage
+          ? 'var(--color-text-disabled)'
+          : isNeedsReviewStage
           ? 'var(--color-warning)'
           : isCurrent
           ? 'var(--color-accent)'
           : 'var(--color-text-disabled)'
 
-        const spinnerSuffix = isCurrent && !isWaiting ? '⟳' : ''
+        const spinnerSuffix = isCurrent && !isWaiting && !isPaused && !isNeedsReview ? '⟳' : ''
 
         return (
           <div key={stage} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
