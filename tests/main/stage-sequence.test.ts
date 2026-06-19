@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { createDb, addJob, updateJobState, getJob } from '../../src/main/db'
 import { forwardSidecarEvents, resumeRunningJobs } from '../../src/main/ipc-handlers'
+import { ResourceScheduler } from '../../src/main/resource-scheduler'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -17,14 +18,16 @@ vi.mock('electron', () => ({
 let tmpDir: string
 let db: Database.Database
 let settingsPath: string
+let scheduler: ResourceScheduler
 
 const fakeWin = { webContents: { send: () => {} } } as any
-const fakeSidecar = { send: () => {} } as any
+const fakeSidecar = { send: vi.fn() } as any
 
 beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), 'v2s-stages-test-'))
   db = createDb(join(tmpDir, 'test.db'))
   settingsPath = join(tmpDir, 'settings.json')
+  scheduler = new ResourceScheduler(4)
   writeFileSync(settingsPath, JSON.stringify({
     skipSlidesReview: false, preferredAiBackend: 'auto',
     apiKeys: {}, exportDirectory: '', maxParallelJobs: 'auto'
@@ -37,7 +40,7 @@ afterEach(() => {
 })
 
 const fire = (db: Database.Database, event: any) =>
-  forwardSidecarEvents(fakeWin, db, event, fakeSidecar, settingsPath)
+  forwardSidecarEvents(fakeWin, db, event, fakeSidecar, settingsPath, scheduler)
 
 describe('stage sequence → completedStages', () => {
   it('full pipeline starting from jobs:add initial state: extract is in completedStages after done', () => {
@@ -105,14 +108,14 @@ describe('stage sequence → completedStages', () => {
     const job = addJob(db, { url: 'https://a.com', title: 'Test' })
     updateJobState(db, job.id, { state: 'running', currentStage: 'extract', completedStages: ['download', 'extract'] })
 
-    forwardSidecarEvents(fakeWin, db, { type: 'done', jobId: job.id, keyframes: ['/tmp/slide_001.png'] }, fakeSkipSidecar, settingsPath)
+    forwardSidecarEvents(fakeWin, db, { type: 'done', jobId: job.id, keyframes: ['/tmp/slide_001.png'] }, fakeSkipSidecar, settingsPath, scheduler)
 
     const result = getJob(db, job.id)!
     expect(result.state).toBe('running')
     expect(result.currentStage).toBe('generate')
     expect(result.completedStages).toContain('review')
     expect(result.keyframes).toEqual(['/tmp/slide_001.png'])
-    expect(sidecarSend).toHaveBeenCalledWith(expect.objectContaining({ type: 'generate_notes', jobId: job.id }))
+    expect(sidecarSend).toHaveBeenCalledWith(expect.objectContaining({ type: 'start', stage: 'generate', jobId: job.id }))
   })
 
   it('title event updates the job title in the db', () => {

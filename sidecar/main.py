@@ -109,7 +109,6 @@ def handle_start(
                     emit({"type": "done", "jobId": job_id})
 
             elif stage == "extract":
-                emit({"type": "stage_start", "jobId": job_id, "stage": "extract"})
                 vp = Path(video_path)
                 groups = run_preprocess(
                     work_dir=work_path,
@@ -144,7 +143,7 @@ def handle_start(
                     keyframes=keyframes,
                     work_dir=work_path,
                     on_chunk=on_chunk,
-                    stop=stop_event,
+                    stop=stop_event,  # generate_notes accepts threading.Event directly (not StopQueue)
                 )
                 if not stop_event.is_set():
                     emit({"type": "done", "jobId": job_id, "notesPath": notes_path})
