@@ -26,6 +26,9 @@ export function DetailPanel() {
       {job.state === 'done' && (
         <NotesEditorView job={job} />
       )}
+      {job.state === 'waiting' && (
+        <EmptyState />
+      )}
     </div>
   )
 }

@@ -4,14 +4,18 @@ import { useSettingsStore } from '../../store/settings'
 import { PipelineBar } from './PipelineBar'
 import type { Job } from '../../types'
 
-interface Props {
-  job: Job
-  bulkMode: boolean
-  checked: boolean
-  onCheck: (id: string, checked: boolean) => void
+const WAITING_STAGE_LABEL: Record<string, string> = {
+  download: 'DL',
+  extract: 'EXT',
+  generate: 'GEN',
 }
 
 function statusText(job: Job): React.ReactNode {
+  if (job.state === 'waiting') {
+    const stageLabel = job.currentStage ? (WAITING_STAGE_LABEL[job.currentStage] ?? '') : ''
+    const label = stageLabel ? `Waiting Resource · ${stageLabel}` : 'Waiting Resource'
+    return <span style={{ color: 'var(--color-warning)', fontSize: 10 }}>⏳ {label}</span>
+  }
   if (job.state === 'paused')       return <span style={{ color: 'var(--color-text-disabled)', fontSize: 10 }}>▶ Paused</span>
   if (job.state === 'needs_review') return <span style={{ color: 'var(--color-warning)', fontSize: 10 }}>✎ Review slides</span>
   if (job.state === 'done')         return <span style={{ color: 'var(--color-success)', fontSize: 10 }}>✓ Done</span>
@@ -22,11 +26,13 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
   const { selectedJobId, setSelectedJobId, setJobs } = useJobsStore()
   const { settings } = useSettingsStore()
   const isSelected = selectedJobId === job.id
-  const showPipeline = ['running', 'paused', 'needs_review'].includes(job.state)
+  const showPipeline = ['running', 'waiting', 'paused', 'needs_review'].includes(job.state)
   const [hovered, setHovered] = React.useState(false)
 
   const quickAction: { label: string; color?: string; action: () => Promise<void> } | null = (() => {
     if (job.state === 'running')
+      return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
+    if (job.state === 'waiting')
       return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
     if (job.state === 'paused')
       return { label: '▶', action: () => window.vid2scribe.resumeJob(job.id) }
@@ -103,7 +109,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
         >
           {job.title}
         </div>
-        {showPipeline && <PipelineBar completedStages={job.completedStages} currentStage={job.currentStage} />}
+        {showPipeline && <PipelineBar completedStages={job.completedStages} currentStage={job.currentStage} jobState={job.state} />}
         {statusText(job) && <div style={{ marginTop: 2 }}>{statusText(job)}</div>}
       </div>
 
@@ -128,4 +134,11 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
       )}
     </div>
   )
+}
+
+interface Props {
+  job: Job
+  bulkMode: boolean
+  checked: boolean
+  onCheck: (id: string, checked: boolean) => void
 }

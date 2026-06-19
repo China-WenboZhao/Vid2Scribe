@@ -56,18 +56,30 @@ describe('useJobsStore', () => {
     expect(result.current.jobs).toHaveLength(0)
   })
 
-  it('filteredJobs returns only active jobs for active tab', () => {
+  it('filteredJobs returns active jobs including waiting for active tab', () => {
     const { result } = renderHook(() => useJobsStore())
     act(() => {
       result.current.setJobs([
         makeJob({ id: 'a', state: 'running' }),
+        makeJob({ id: 'b', state: 'waiting' }),
         makeJob({ id: 'c', state: 'done' }),
         makeJob({ id: 'd', state: 'needs_review' }),
         makeJob({ id: 'e', state: 'paused' }),
       ])
     })
     const active = result.current.filteredJobs('active')
-    expect(active.map(j => j.id).sort()).toEqual(['a', 'd', 'e'])
+    expect(active.map(j => j.id).sort()).toEqual(['a', 'b', 'd', 'e'])
+  })
+
+  it('filteredJobs does not include waiting in done tab', () => {
+    const { result } = renderHook(() => useJobsStore())
+    act(() => {
+      result.current.setJobs([
+        makeJob({ id: 'a', state: 'waiting' }),
+        makeJob({ id: 'b', state: 'done' }),
+      ])
+    })
+    expect(result.current.filteredJobs('done').map(j => j.id)).toEqual(['b'])
   })
 
   it('filteredJobs returns done jobs for done tab', () => {

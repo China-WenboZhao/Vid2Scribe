@@ -38,6 +38,11 @@ describe('JobRow', () => {
     expect(screen.getByTestId('pipeline-bar')).toBeInTheDocument()
   })
 
+  it('shows pipeline bar for waiting job', () => {
+    render(<JobRow job={makeJob({ state: 'waiting', currentStage: 'download' })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByTestId('pipeline-bar')).toBeInTheDocument()
+  })
+
   it('shows done status for done job', () => {
     render(<JobRow job={makeJob({ state: 'done', currentStage: null })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
     expect(screen.getByText(/Done/)).toBeInTheDocument()
@@ -59,4 +64,23 @@ describe('JobRow', () => {
     expect(screen.getByText('⏸')).toBeInTheDocument()
   })
 
+  it('shows "Waiting Resource · DL" for waiting job at download stage', () => {
+    render(<JobRow job={makeJob({ state: 'waiting', currentStage: 'download' })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText(/Waiting Resource · DL/)).toBeInTheDocument()
+  })
+
+  it('shows "Waiting Resource · EXT" for waiting job at extract stage', () => {
+    render(<JobRow job={makeJob({ state: 'waiting', currentStage: 'extract' })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText(/Waiting Resource · EXT/)).toBeInTheDocument()
+  })
+
+  it('shows "Waiting Resource · GEN" for waiting job at generate stage', () => {
+    render(<JobRow job={makeJob({ state: 'waiting', currentStage: 'generate' })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText(/Waiting Resource · GEN/)).toBeInTheDocument()
+  })
+
+  it('shows pause quick action for waiting job (bulkMode)', () => {
+    render(<JobRow job={makeJob({ state: 'waiting', currentStage: 'download' })} bulkMode={true} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText('⏸')).toBeInTheDocument()
+  })
 })
