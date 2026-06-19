@@ -2,20 +2,24 @@
 
 Protocol:
   stdin  <- JSON commands (one per line):
-    {"type": "start",         "jobId": "...", "url": "...", "workDir": "..."}
-    {"type": "pause",         "jobId": "..."}
-    {"type": "resume",        "jobId": "...", "url": "...", "workDir": "..."}
-    {"type": "delete",        "jobId": "...", "workDir": "..."}
-    {"type": "generate_notes","jobId": "...", "workDir": "...", "title": "...", "keyframes": [...]}
+    {"type": "start",  "jobId": "...", "stage": "download|extract|generate",
+     "workDir": "...",
+     "url": "...",          # download only
+     "videoPath": "...",    # extract only (passed explicitly, not from checkpoint)
+     "title": "...",        # generate only
+     "keyframes": [...]}    # generate only
+    {"type": "pause",  "jobId": "..."}
+    {"type": "delete", "jobId": "...", "workDir": "..."}
 
   stdout -> JSON events (one per line):
-    {"type": "stage_start",  "jobId": "...", "stage": "..."}
-    {"type": "title",        "jobId": "...", "title": "..."}
-    {"type": "progress",     "jobId": "...", "stage": "...", "pct": 0-100, "detail": "..."}
-    {"type": "done",         "jobId": "...", "keyframes": [...]}
-    {"type": "notes_chunk",  "jobId": "...", "chunk": "..."}
-    {"type": "notes_done",   "jobId": "...", "notesPath": "..."}
-    {"type": "error",        "jobId": "...", "message": "..."}
+    {"type": "stage_start", "jobId": "...", "stage": "..."}
+    {"type": "title",       "jobId": "...", "title": "..."}
+    {"type": "progress",    "jobId": "...", "stage": "...", "pct": 0-100, "detail": "..."}
+    {"type": "done",        "jobId": "...", "keyframes": [...]}   # extract stage only
+    {"type": "done",        "jobId": "...", "notesPath": "..."}   # generate stage only
+    {"type": "done",        "jobId": "..."}                        # download stage only
+    {"type": "notes_chunk", "jobId": "...", "chunk": "..."}
+    {"type": "error",       "jobId": "...", "message": "..."}
 """
 from __future__ import annotations
 
@@ -26,7 +30,11 @@ from pathlib import Path
 from typing import IO
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from engine.extractor import run_extraction
+from engine.pipeline.download import run_download
+from engine.pipeline.preprocess import run_preprocess
+from engine.pipeline.extract import run_extract
+from engine.pipeline.checkpoint import load_checkpoint
+from engine.pipeline.stop_queue import StopQueue
 from engine.notes_generator import generate_notes
 
 _emit_lock = threading.Lock()
@@ -37,96 +45,132 @@ def emit(event: dict) -> None:
         print(json.dumps(event), flush=True)
 
 
-def handle_start(job_id: str, url: str, work_dir: str, stop_events: dict, delete_dirs: dict) -> None:
+def _make_stop_queue(stop_event: threading.Event) -> StopQueue:
+    """Create a StopQueue bridged to a threading.Event."""
+    sq = StopQueue()
+    if stop_event.is_set():
+        sq.set()
+
+    def _bridge() -> None:
+        stop_event.wait()
+        sq.set()
+
+    threading.Thread(target=_bridge, daemon=True).start()
+    return sq
+
+
+def handle_start(
+    job_id: str,
+    stage: str,
+    work_dir: str,
+    url: str,
+    video_path: str,
+    title: str,
+    keyframes: list,
+    stop_events: dict,
+    delete_dirs: dict,
+) -> None:
+    """Unified stage launcher. Branches on `stage` param."""
+    # Cancel any existing thread for this job
     existing = stop_events.get(job_id)
     if existing:
         existing.set()
 
-    stop = threading.Event()
-    stop_events[job_id] = stop
+    stop_event = threading.Event()
+    stop_events[job_id] = stop_event
     work_path = Path(work_dir) if work_dir else None
 
-    def on_stage(jid: str, stage: str) -> None:
-        emit({"type": "stage_start", "jobId": jid, "stage": stage})
+    def on_stage(jid: str, stg: str) -> None:
+        emit({"type": "stage_start", "jobId": jid, "stage": stg})
 
-    def on_title(jid: str, title: str) -> None:
-        emit({"type": "title", "jobId": jid, "title": title})
+    def on_title(jid: str, t: str) -> None:
+        emit({"type": "title", "jobId": jid, "title": t})
 
-    def on_progress(jid: str, stage: str, pct: int, detail: str) -> None:
-        emit({"type": "progress", "jobId": jid, "stage": stage, "pct": pct, "detail": detail})
+    def on_progress(jid: str, stg: str, pct: int, detail: str) -> None:
+        emit({"type": "progress", "jobId": jid, "stage": stg, "pct": pct, "detail": detail})
 
     def run() -> None:
         try:
-            run_extraction(
-                job_id, url, on_stage,
-                stop_event=stop,
-                on_title=on_title,
-                on_progress=on_progress,
-                work_dir=work_path,
-            )
-            if not stop.is_set():
-                from engine.pipeline.checkpoint import load_checkpoint
-                keyframes: list[str] = []
-                if work_path:
+            if work_path is None:
+                raise ValueError("workDir is required")
+
+            stop = _make_stop_queue(stop_event)
+
+            if stage == "download":
+                run_download(
+                    work_dir=work_path,
+                    url=url,
+                    job_id=job_id,
+                    on_stage=on_stage,
+                    on_title=on_title,
+                    stop=stop,
+                )
+                if not stop_event.is_set():
+                    emit({"type": "done", "jobId": job_id})
+
+            elif stage == "extract":
+                emit({"type": "stage_start", "jobId": job_id, "stage": "extract"})
+                vp = Path(video_path)
+                groups = run_preprocess(
+                    work_dir=work_path,
+                    video_path=vp,
+                    job_id=job_id,
+                    on_stage=on_stage,
+                    on_progress=on_progress,
+                    stop=stop,
+                )
+                if not stop_event.is_set():
+                    run_extract(
+                        work_dir=work_path,
+                        video_path=vp,
+                        job_id=job_id,
+                        groups=groups,
+                        on_stage=on_stage,
+                        on_progress=on_progress,
+                        stop=stop,
+                    )
+                if not stop_event.is_set():
                     cp = load_checkpoint(work_path, job_id=job_id, url="")
-                    keyframes = cp.extract.get("keyframes", [])
-                emit({"type": "done", "jobId": job_id, "keyframes": keyframes})
+                    extracted_keyframes: list[str] = cp.extract.get("keyframes", [])
+                    emit({"type": "done", "jobId": job_id, "keyframes": extracted_keyframes})
+
+            elif stage == "generate":
+                def on_chunk(chunk: str) -> None:
+                    if not stop_event.is_set():
+                        emit({"type": "notes_chunk", "jobId": job_id, "chunk": chunk})
+
+                notes_path = generate_notes(
+                    title=title,
+                    keyframes=keyframes,
+                    work_dir=work_path,
+                    on_chunk=on_chunk,
+                    stop=stop_event,
+                )
+                if not stop_event.is_set():
+                    emit({"type": "done", "jobId": job_id, "notesPath": notes_path})
+
+            else:
+                raise ValueError(f"Unknown stage: {stage!r}")
+
+        except StopIteration:
+            pass  # Clean stop — not an error
         except Exception as exc:
-            emit({"type": "error", "jobId": job_id, "message": str(exc)})
+            if not stop_event.is_set():
+                emit({"type": "error", "jobId": job_id, "message": str(exc)})
         finally:
-            _maybe_wipe(job_id, stop_events, stop, delete_dirs)
+            _maybe_wipe(job_id, stop_events, stop_event, delete_dirs)
 
     threading.Thread(target=run, daemon=True).start()
 
 
-def _maybe_wipe(job_id: str, stop_events: dict, stop: threading.Event, delete_dirs: dict) -> None:
+def _maybe_wipe(job_id: str, stop_events: dict, stop_event: threading.Event, delete_dirs: dict) -> None:
     """Called from finally blocks — rmtree work dir if this job was deleted."""
-    if stop_events.get(job_id) is stop:
+    if stop_events.get(job_id) is stop_event:
         stop_events.pop(job_id, None)
     wipe = delete_dirs.pop(job_id, None)
     if wipe:
         import shutil as _shutil
         _shutil.rmtree(wipe, ignore_errors=True)
-
-
-def handle_generate_notes(
-    job_id: str, work_dir: str, title: str, keyframes: list, stop_events: dict, delete_dirs: dict
-) -> None:
-    existing = stop_events.get(job_id)
-    if existing:
-        existing.set()
-
-    stop = threading.Event()
-    stop_events[job_id] = stop
-    work_path = Path(work_dir) if work_dir else None
-
-    def run() -> None:
-        try:
-            if work_path is None:
-                raise ValueError("workDir is required for generate_notes")
-
-            emit({"type": "stage_start", "jobId": job_id, "stage": "generate"})
-
-            def on_chunk(chunk: str) -> None:
-                if not stop.is_set():
-                    emit({"type": "notes_chunk", "jobId": job_id, "chunk": chunk})
-
-            notes_path = generate_notes(
-                title=title,
-                keyframes=keyframes,
-                work_dir=work_path,
-                on_chunk=on_chunk,
-                stop=stop,
-            )
-            if not stop.is_set():
-                emit({"type": "notes_done", "jobId": job_id, "notesPath": notes_path})
-        except Exception as exc:
-            if not stop.is_set():
-                emit({"type": "error", "jobId": job_id, "message": str(exc)})
-        finally:
-            _maybe_wipe(job_id, stop_events, stop, delete_dirs)
-
-    threading.Thread(target=run, daemon=True).start()
 
 
 def main(stdin: IO[str] = sys.stdin) -> None:
@@ -144,22 +188,17 @@ def main(stdin: IO[str] = sys.stdin) -> None:
         t = cmd.get("type")
         job_id = cmd.get("jobId", "")
 
-        if t in ("start", "resume"):
+        if t == "start":
             handle_start(
-                job_id,
-                cmd.get("url", ""),
-                cmd.get("workDir", ""),
-                stop_events,
-                delete_dirs,
-            )
-        elif t == "generate_notes":
-            handle_generate_notes(
-                job_id,
-                cmd.get("workDir", ""),
-                cmd.get("title", ""),
-                cmd.get("keyframes", []),
-                stop_events,
-                delete_dirs,
+                job_id=job_id,
+                stage=cmd.get("stage", ""),
+                work_dir=cmd.get("workDir", ""),
+                url=cmd.get("url", ""),
+                video_path=cmd.get("videoPath", ""),
+                title=cmd.get("title", ""),
+                keyframes=cmd.get("keyframes", []),
+                stop_events=stop_events,
+                delete_dirs=delete_dirs,
             )
         elif t == "pause":
             ev = stop_events.get(job_id)
@@ -174,7 +213,7 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                     delete_dirs[job_id] = work_dir
                 ev.set()
             else:
-                # No thread running (paused) — rmtree immediately
+                # No thread running (paused/waiting) — rmtree immediately
                 if work_dir:
                     import shutil as _shutil
                     _shutil.rmtree(work_dir, ignore_errors=True)
