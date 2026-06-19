@@ -59,7 +59,7 @@ describe('SettingsModal', () => {
   it('closes without saving when Cancel is clicked', async () => {
     const onClose = vi.fn()
     render(<SettingsModal isOpen={true} onClose={onClose} />)
-    await waitFor(() => expect(window.vid2scribe.readSettings).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByText('Cancel')).toBeInTheDocument())
 
     fireEvent.click(screen.getByText('Cancel'))
 

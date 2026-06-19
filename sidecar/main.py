@@ -174,7 +174,7 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                     delete_dirs[job_id] = work_dir
                 ev.set()
             else:
-                # No thread running (paused/queued) — rmtree immediately
+                # No thread running (paused) — rmtree immediately
                 if work_dir:
                     import shutil as _shutil
                     _shutil.rmtree(work_dir, ignore_errors=True)
