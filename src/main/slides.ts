@@ -2,12 +2,17 @@ import { join } from 'path'
 import { existsSync, readdirSync, unlinkSync } from 'fs'
 import Database from 'better-sqlite3'
 import { getJob, updateJobState } from './db'
+import type { Job } from '../renderer/types'
+import { SidecarManager } from './sidecar'
+import { ResourceScheduler } from './resource-scheduler'
 
 export function confirmSlides(
   db: Database.Database,
   jobId: string,
   keyframes: string[],
   workDir: string,
+  sidecar: SidecarManager,
+  scheduler: ResourceScheduler,
 ): void {
   // Delete any slide PNGs in workDir that the user removed during review.
   const confirmed = new Set(keyframes)
@@ -27,12 +32,36 @@ export function confirmSlides(
     ? [...job.completedStages, ...(job.currentStage && !job.completedStages.includes(job.currentStage) ? [job.currentStage] : [])]
     : []
 
-  updateJobState(db, jobId, {
-    state: 'running',
+  // Use a temporary job object with updated keyframes for acquire
+  const jobForScheduler: Job = {
+    ...(job ?? { id: jobId, url: '', title: '', state: 'paused' as const, currentStage: null, completedStages: [], keyframes: [], createdAt: 0, updatedAt: 0, errorMessage: null, notesPath: null, stagePct: 0 }),
     keyframes,
-    currentStage: 'generate',
-    completedStages,
-  })
+  }
+
+  const acquired = scheduler.acquire('generate', jobForScheduler)
+  if (acquired) {
+    updateJobState(db, jobId, {
+      state: 'running',
+      keyframes,
+      currentStage: 'generate',
+      completedStages,
+    })
+    sidecar.send({
+      type: 'start',
+      jobId,
+      stage: 'generate',
+      workDir,
+      title: job?.title ?? '',
+      keyframes,
+    })
+  } else {
+    updateJobState(db, jobId, {
+      state: 'waiting',
+      keyframes,
+      currentStage: 'generate',
+      completedStages,
+    })
+  }
 }
 
 export function getVideoPath(workDir: string): string | null {

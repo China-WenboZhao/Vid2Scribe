@@ -1,11 +1,13 @@
 import { app, BrowserWindow, protocol } from 'electron'
 import { join } from 'path'
+import { cpus } from 'os'
 import Database from 'better-sqlite3'
 import { createDb } from './db'
 import { SidecarManager } from './sidecar'
 import { registerIpcHandlers, forwardSidecarEvents, resumeRunningJobs } from './ipc-handlers'
 import { registerFileProtocol } from './protocol'
 import { readSettings } from './settings'
+import { ResourceScheduler } from './resource-scheduler'
 
 // Must be called before app.whenReady() for the scheme to be treated as
 // standard/privileged so img, video and fetch can load vid2scribe:// URLs
@@ -26,6 +28,7 @@ protocol.registerSchemesAsPrivileged([
 let win: BrowserWindow
 let db: Database.Database
 let sidecar: SidecarManager
+let scheduler: ResourceScheduler
 
 function createWindow() {
   win = new BrowserWindow({
@@ -56,6 +59,7 @@ app.whenReady().then(() => {
   const dbPath = join(app.getPath('userData'), 'vid2scribe.db')
   const settingsPath = join(app.getPath('userData'), 'settings.json')
   db = createDb(dbPath)
+  scheduler = new ResourceScheduler(cpus().length)
 
   const initialSettings = readSettings(settingsPath)
   const initialKeys: Record<string, string> = {}
@@ -64,14 +68,14 @@ app.whenReady().then(() => {
   if (initialSettings.apiKeys.openrouter) initialKeys['OPENROUTER_API_KEY'] = initialSettings.apiKeys.openrouter
 
   sidecar = new SidecarManager((event) => {
-    if (win && !win.isDestroyed()) forwardSidecarEvents(win, db, event, sidecar, settingsPath)
+    if (win && !win.isDestroyed()) forwardSidecarEvents(win, db, event, sidecar, settingsPath, scheduler)
   })
   sidecar.setDb(db)
   sidecar.setApiKeys(initialKeys)
   sidecar.start()
 
   createWindow()
-  registerIpcHandlers(db, win, sidecar, settingsPath)
+  registerIpcHandlers(db, win, sidecar, settingsPath, scheduler)
   resumeRunningJobs(db, sidecar)
 
 })

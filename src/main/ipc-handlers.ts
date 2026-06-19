@@ -1,28 +1,92 @@
 import { ipcMain, BrowserWindow, app, dialog, shell } from 'electron'
 import { mkdirSync, writeFileSync } from 'fs'
 import { execFileSync } from 'child_process'
-import { join, basename } from 'path'
+import { join } from 'path'
 import Database from 'better-sqlite3'
 import {
   addJob, getAllJobs, getJob, updateJobState, updateTitle,
   deleteJob, updateStagePct,
 } from './db'
 import { SidecarManager } from './sidecar'
-import type { SidecarEvent, AppSettings } from '../renderer/types'
+import type { SidecarEvent, SidecarCommand, AppSettings, Job } from '../renderer/types'
 import { readSettings, writeSettings } from './settings'
 import { confirmSlides, getVideoPath } from './slides'
 import { applyNotesDone, applyNotesChunk } from './notes'
 import { readNotes, saveNotes, exportMarkdown } from './export'
+import { ResourceScheduler } from './resource-scheduler'
+
+type SlotStage = 'download' | 'extract' | 'generate'
 
 function getWorkDir(jobId: string): string {
   return join(app.getPath('userData'), 'jobs', jobId)
+}
+
+/**
+ * Build the unified `start` command for a given stage.
+ * videoPath for extract is derived fresh from disk (never stored in DB).
+ */
+function buildStartCommand(job: Job, stage: SlotStage): SidecarCommand {
+  const workDir = getWorkDir(job.id)
+  switch (stage) {
+    case 'download':
+      return { type: 'start', jobId: job.id, stage: 'download', workDir, url: job.url }
+    case 'extract': {
+      const videoPath = getVideoPath(workDir) ?? ''
+      return { type: 'start', jobId: job.id, stage: 'extract', workDir, videoPath }
+    }
+    case 'generate':
+      return {
+        type: 'start', jobId: job.id, stage: 'generate', workDir,
+        title: job.title, keyframes: job.keyframes,
+      }
+  }
+}
+
+/**
+ * Start a job on the sidecar for the given stage and update DB state to 'running'.
+ */
+function startJobStage(
+  db: Database.Database,
+  sidecar: SidecarManager,
+  job: Job,
+  stage: SlotStage,
+): void {
+  sidecar.send(buildStartCommand(job, stage))
+  updateJobState(db, job.id, { state: 'running', currentStage: stage })
+}
+
+/**
+ * Set a job to 'waiting' for the given stage (slot not available).
+ */
+function waitJobStage(
+  db: Database.Database,
+  job: Job,
+  stage: SlotStage,
+): void {
+  updateJobState(db, job.id, { state: 'waiting', currentStage: stage })
+}
+
+/**
+ * Promote the next waiter for a stage (called after release returns a job).
+ */
+function promoteWaiter(
+  db: Database.Database,
+  sidecar: SidecarManager,
+  stage: SlotStage,
+  promoted: Job,
+): void {
+  // Re-fetch from DB to get latest state (keyframes may have been updated)
+  const fresh = getJob(db, promoted.id)
+  if (!fresh) return
+  startJobStage(db, sidecar, fresh, stage)
 }
 
 export function registerIpcHandlers(
   db: Database.Database,
   _win: BrowserWindow,
   sidecar: SidecarManager,
-  settingsPath: string
+  settingsPath: string,
+  scheduler: ResourceScheduler,
 ): void {
   ipcMain.handle('jobs:getAll', () => getAllJobs(db))
 
@@ -31,65 +95,86 @@ export function registerIpcHandlers(
     const job = addJob(db, { url, title })
     const workDir = getWorkDir(job.id)
     mkdirSync(workDir, { recursive: true })
-    sidecar.send({ type: 'start', jobId: job.id, url, workDir })
-    updateJobState(db, job.id, { state: 'running', currentStage: 'download' })
+
+    const acquired = scheduler.acquire('download', job)
+    if (acquired) {
+      startJobStage(db, sidecar, job, 'download')
+    } else {
+      waitJobStage(db, job, 'download')
+    }
     return getJob(db, job.id)
   })
 
   ipcMain.handle('jobs:delete', (_e, id: string) => {
+    const job = getJob(db, id)
+    if (job) {
+      const stage = job.currentStage as SlotStage | null
+      if (job.state === 'waiting' && stage && ['download', 'extract', 'generate'].includes(stage)) {
+        scheduler.removeWaiting(id)
+      } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
+        const promoted = scheduler.removeActive(stage as SlotStage)
+        if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted)
+      }
+    }
     sidecar.send({ type: 'delete', jobId: id, workDir: getWorkDir(id) })
     deleteJob(db, id)
   })
 
   ipcMain.handle('jobs:pause', (_e, id: string) => {
-    sidecar.send({ type: 'pause', jobId: id })
     const job = getJob(db, id)
-    if (job) updateJobState(db, id, { state: 'paused' })
+    if (!job) return
+    const stage = job.currentStage as SlotStage | null
+
+    if (job.state === 'waiting' && stage && ['download', 'extract', 'generate'].includes(stage)) {
+      // Job was queued — remove from waiting queue, no slot to release
+      scheduler.removeWaiting(id)
+    } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
+      // Job was running — release slot and promote next waiter
+      const promoted = scheduler.removeActive(stage as SlotStage)
+      if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted)
+    }
+
+    sidecar.send({ type: 'pause', jobId: id })
+    updateJobState(db, id, { state: 'paused' })
   })
 
   ipcMain.handle('jobs:resume', (_e, id: string) => {
     const job = getJob(db, id)
     if (!job) return
-    const workDir = getWorkDir(id)
-    if (job.currentStage === 'generate') {
-      sidecar.send({
-        type: 'generate_notes',
-        jobId: id,
-        workDir,
-        title: job.title,
-        keyframes: job.keyframes,
-      })
-    } else {
-      sidecar.send({ type: 'resume', jobId: id, url: job.url, workDir })
-    }
-    updateJobState(db, id, { state: 'running' })
-  })
+    const stage = job.currentStage as SlotStage | null
+    if (!stage || !['download', 'extract', 'generate'].includes(stage)) return
 
+    const acquired = scheduler.acquire(stage as SlotStage, job)
+    if (acquired) {
+      startJobStage(db, sidecar, job, stage as SlotStage)
+    } else {
+      waitJobStage(db, job, stage as SlotStage)
+    }
+  })
 
   ipcMain.handle('slides:getVideoPath', (_e, jobId: string) => {
     const workDir = getWorkDir(jobId)
     const videoPath = getVideoPath(workDir)
     if (!videoPath) return null
-    // Return as vid2scribe:// URL so the renderer can use it in <video src>
     return `vid2scribe://file/${encodeURIComponent(videoPath).replace(/%2F/g, '/')}`
   })
 
   ipcMain.handle('slides:confirm', (_e, jobId: string, keyframes: string[]) => {
-    confirmSlides(db, jobId, keyframes, getWorkDir(jobId))
+    confirmSlides(db, jobId, keyframes, getWorkDir(jobId), sidecar, scheduler)
     return getJob(db, jobId)
   })
 
   ipcMain.handle('notes:generate', (_e, jobId: string) => {
     const job = getJob(db, jobId)
     if (!job) throw new Error(`Job ${jobId} not found`)
-    const workDir = getWorkDir(jobId)
-    sidecar.send({
-      type: 'generate_notes',
-      jobId,
-      workDir,
-      title: job.title,
-      keyframes: job.keyframes,
-    })
+    // This handler is a manual re-trigger (e.g. from error state).
+    // Treat as a resume-like operation.
+    const acquired = scheduler.acquire('generate', job)
+    if (acquired) {
+      startJobStage(db, sidecar, job, 'generate')
+    } else {
+      waitJobStage(db, job, 'generate')
+    }
   })
 
   ipcMain.handle('slides:captureFrame', (_e, jobId: string, timestampSec: number) => {
@@ -244,7 +329,11 @@ export function registerIpcHandlers(
 }
 
 export function resumeRunningJobs(db: Database.Database, _sidecar: SidecarManager): void {
-  db.prepare(`UPDATE jobs SET state = 'paused', updated_at = ? WHERE state = 'running'`).run(Date.now())
+  // Reset both 'running' and 'waiting' jobs to 'paused' on startup.
+  // The scheduler starts with all counts at 0, so we never reconstruct state from DB.
+  db.prepare(
+    `UPDATE jobs SET state = 'paused', updated_at = ? WHERE state IN ('running', 'waiting')`
+  ).run(Date.now())
 }
 
 export function forwardSidecarEvents(
@@ -252,14 +341,16 @@ export function forwardSidecarEvents(
   db: Database.Database,
   event: SidecarEvent,
   sidecar: SidecarManager,
-  settingsPath: string
+  settingsPath: string,
+  scheduler: ResourceScheduler,
 ): void {
+  // Re-export Stage type for local use
+  type Stage = 'download' | 'extract' | 'review' | 'generate'
+  const PIPELINE_ORDER: Stage[] = ['download', 'extract', 'review', 'generate']
+
   if (event.type === 'stage_start' && event.stage) {
     const job = getJob(db, event.jobId)
     if (!job) return
-    // All pipeline stages before the new one are complete by definition —
-    // mark them done regardless of what currentStage was (handles null after errors/restarts).
-    const PIPELINE_ORDER: Stage[] = ['download', 'extract', 'review', 'generate']
     const newIdx = PIPELINE_ORDER.indexOf(event.stage)
     const priorStages = PIPELINE_ORDER.slice(0, newIdx)
     const completed = [...new Set([...job.completedStages, ...priorStages])]
@@ -273,48 +364,117 @@ export function forwardSidecarEvents(
   } else if (event.type === 'done') {
     const settings = readSettings(settingsPath)
     const job = getJob(db, event.jobId)
-    const completedWithCurrent = job
-      ? [...job.completedStages, ...(job.currentStage && !job.completedStages.includes(job.currentStage) ? [job.currentStage] : [])]
-      : []
-    if (settings.skipSlidesReview && job) {
-      // Review was skipped — mark it completed too so the bar is fully green.
-      const completedStages = completedWithCurrent.includes('review')
-        ? completedWithCurrent
-        : [...completedWithCurrent, 'review' as const]
-      updateJobState(db, event.jobId, {
-        state: 'running',
-        currentStage: 'generate',
-        completedStages,
-        keyframes: event.keyframes ?? [],
-      })
-      const workDir = getWorkDir(event.jobId)
-      sidecar.send({
-        type: 'generate_notes',
-        jobId: event.jobId,
-        workDir,
-        title: job.title,
-        keyframes: event.keyframes ?? [],
-      })
-    } else {
-      // Either skipSlidesReview=false, or job was deleted — go to needs_review (safe fallback)
-      updateJobState(db, event.jobId, {
-        state: 'needs_review',
-        currentStage: 'review',
-        completedStages: completedWithCurrent,
-        keyframes: event.keyframes ?? [],
-      })
+    if (!job) return
+
+    const completedWithCurrent = [
+      ...job.completedStages,
+      ...(job.currentStage && !job.completedStages.includes(job.currentStage as Stage)
+        ? [job.currentStage as Stage]
+        : []),
+    ]
+
+    if (job.currentStage === 'download') {
+      // Download complete — release slot, promote next DL waiter
+      const promoted = scheduler.release('download')
+      if (promoted) promoteWaiter(db, sidecar, 'download', promoted)
+
+      // Attempt to acquire extract slot
+      const freshJob = getJob(db, event.jobId)!
+      const acquired = scheduler.acquire('extract', freshJob)
+      const videoPath = getVideoPath(getWorkDir(event.jobId))
+      if (acquired) {
+        sidecar.send({
+          type: 'start', jobId: event.jobId, stage: 'extract',
+          workDir: getWorkDir(event.jobId),
+          videoPath: videoPath ?? '',
+        })
+        updateJobState(db, event.jobId, {
+          state: 'running',
+          currentStage: 'extract',
+          completedStages: completedWithCurrent,
+        })
+      } else {
+        updateJobState(db, event.jobId, {
+          state: 'waiting',
+          currentStage: 'extract',
+          completedStages: completedWithCurrent,
+        })
+      }
+
+    } else if (job.currentStage === 'extract') {
+      // Extract complete — release slot, promote next EXT waiter
+      const promoted = scheduler.release('extract')
+      if (promoted) promoteWaiter(db, sidecar, 'extract', promoted)
+
+      // Update keyframes regardless of what happens next
+      const keyframes = event.keyframes ?? []
+
+      if (settings.skipSlidesReview) {
+        const completedWithReview = completedWithCurrent.includes('review')
+          ? completedWithCurrent
+          : [...completedWithCurrent, 'review' as Stage]
+
+        const freshJob = { ...getJob(db, event.jobId)!, keyframes }
+        const acquired = scheduler.acquire('generate', freshJob)
+        if (acquired) {
+          updateJobState(db, event.jobId, {
+            state: 'running',
+            currentStage: 'generate',
+            completedStages: completedWithReview,
+            keyframes,
+          })
+          sidecar.send({
+            type: 'start', jobId: event.jobId, stage: 'generate',
+            workDir: getWorkDir(event.jobId),
+            title: job.title,
+            keyframes,
+          })
+        } else {
+          updateJobState(db, event.jobId, {
+            state: 'waiting',
+            currentStage: 'generate',
+            completedStages: completedWithReview,
+            keyframes,
+          })
+        }
+      } else {
+        updateJobState(db, event.jobId, {
+          state: 'needs_review',
+          currentStage: 'review',
+          completedStages: completedWithCurrent,
+          keyframes,
+        })
+      }
+
+    } else if (job.currentStage === 'generate') {
+      // Generate complete — release slot, promote next GEN waiter
+      const promoted = scheduler.release('generate')
+      if (promoted) promoteWaiter(db, sidecar, 'generate', promoted)
+
+      // notesPath is on the done event
+      if (event.notesPath) {
+        applyNotesDone(db, event.jobId, event.notesPath)
+      } else {
+        updateJobState(db, event.jobId, { state: 'done', currentStage: null })
+      }
     }
+
   } else if (event.type === 'error') {
+    // On error, release the active slot for whichever stage was running
+    const job = getJob(db, event.jobId)
+    if (job?.currentStage && ['download', 'extract', 'generate'].includes(job.currentStage)) {
+      const promoted = scheduler.release(job.currentStage as SlotStage)
+      if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted)
+    }
     updateJobState(db, event.jobId, {
       state: 'paused',
       errorMessage: event.message,
     })
   } else if (event.type === 'notes_chunk' && event.chunk !== undefined) {
     applyNotesChunk(event.jobId, event.chunk)
-  } else if (event.type === 'notes_done' && event.notesPath) {
-    applyNotesDone(db, event.jobId, event.notesPath)
   } else if (event.type === 'progress' && event.pct !== undefined) {
     updateStagePct(db, event.jobId, event.pct)
   }
+
   win.webContents.send('job:event', event)
 }
