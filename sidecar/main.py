@@ -118,6 +118,8 @@ def handle_start(
                     on_progress=on_progress,
                     stop=stop,
                 )
+                if groups is None:
+                    raise ValueError("run_preprocess returned None — checkpoint may be corrupt")
                 if not stop_event.is_set():
                     run_extract(
                         work_dir=work_path,

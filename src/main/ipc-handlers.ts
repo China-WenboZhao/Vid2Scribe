@@ -364,7 +364,6 @@ export function forwardSidecarEvents(
   } else if (event.type === 'title' && event.title) {
     updateTitle(db, event.jobId, event.title)
   } else if (event.type === 'done') {
-    const settings = readSettings(settingsPath)
     const job = getJob(db, event.jobId)
     if (!job) return
 
@@ -378,46 +377,36 @@ export function forwardSidecarEvents(
     if (job.currentStage === 'download') {
       // Download complete — release slot, promote next DL waiter
       const promoted = scheduler.release('download')
-      if (promoted) promoteWaiter(db, sidecar, 'download', promoted)
+      if (promoted) promoteWaiter(db, sidecar, 'download', promoted, win)
 
-      // Attempt to acquire extract slot
-      const freshJob = getJob(db, event.jobId)!
+      // Transition job to extract
+      const freshJob = getJob(db, event.jobId)
+      if (!freshJob) return
       const acquired = scheduler.acquire('extract', freshJob)
-      const videoPath = getVideoPath(getWorkDir(event.jobId))
       if (acquired) {
-        sidecar.send({
-          type: 'start', jobId: event.jobId, stage: 'extract',
-          workDir: getWorkDir(event.jobId),
-          videoPath: videoPath ?? '',
-        })
-        updateJobState(db, event.jobId, {
-          state: 'running',
-          currentStage: 'extract',
-          completedStages: completedWithCurrent,
-        })
+        sidecar.send(buildStartCommand(freshJob, 'extract'))
+        updateJobState(db, freshJob.id, { state: 'running', currentStage: 'extract', completedStages: completedWithCurrent })
       } else {
-        updateJobState(db, event.jobId, {
-          state: 'waiting',
-          currentStage: 'extract',
-          completedStages: completedWithCurrent,
-        })
+        updateJobState(db, freshJob.id, { state: 'waiting', currentStage: 'extract', completedStages: completedWithCurrent })
       }
 
     } else if (job.currentStage === 'extract') {
       // Extract complete — release slot, promote next EXT waiter
       const promoted = scheduler.release('extract')
-      if (promoted) promoteWaiter(db, sidecar, 'extract', promoted)
+      if (promoted) promoteWaiter(db, sidecar, 'extract', promoted, win)
 
-      // Update keyframes regardless of what happens next
       const keyframes = event.keyframes ?? []
+      const settings = readSettings(settingsPath)
 
       if (settings.skipSlidesReview) {
         const completedWithReview = completedWithCurrent.includes('review')
           ? completedWithCurrent
           : [...completedWithCurrent, 'review' as Stage]
 
-        const freshJob = { ...getJob(db, event.jobId)!, keyframes }
-        const acquired = scheduler.acquire('generate', freshJob)
+        const freshJob = getJob(db, event.jobId)
+        if (!freshJob) return
+        const jobForScheduler = { ...freshJob, keyframes }
+        const acquired = scheduler.acquire('generate', jobForScheduler)
         if (acquired) {
           updateJobState(db, event.jobId, {
             state: 'running',
@@ -451,9 +440,8 @@ export function forwardSidecarEvents(
     } else if (job.currentStage === 'generate') {
       // Generate complete — release slot, promote next GEN waiter
       const promoted = scheduler.release('generate')
-      if (promoted) promoteWaiter(db, sidecar, 'generate', promoted)
+      if (promoted) promoteWaiter(db, sidecar, 'generate', promoted, win)
 
-      // notesPath is on the done event
       if (event.notesPath) {
         applyNotesDone(db, event.jobId, event.notesPath)
       } else {
@@ -462,11 +450,10 @@ export function forwardSidecarEvents(
     }
 
   } else if (event.type === 'error') {
-    // On error, release the active slot for whichever stage was running
     const job = getJob(db, event.jobId)
     if (job?.currentStage && ['download', 'extract', 'generate'].includes(job.currentStage)) {
       const promoted = scheduler.release(job.currentStage as SlotStage)
-      if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted)
+      if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted, win)
     }
     updateJobState(db, event.jobId, {
       state: 'paused',
