@@ -38,6 +38,7 @@ export interface SidecarCommand {
   stage: 'download' | 'extract' | 'generate'
   workDir: string
   url?: string         // download only
+  videoPath?: string   // extract only — passed explicitly, not read from checkpoint
   title?: string       // generate only
   keyframes?: string[] // generate only
 }
@@ -117,8 +118,10 @@ acquire('download', job)
 currentStage === 'download':
   release('download') → promote next DL waiter if any
   acquire('extract', job)
-    → true:  state:'running', currentStage:'extract', send start{stage:'extract'}
+    → true:  state:'running', currentStage:'extract',
+             videoPath = getVideoPath(workDir), send start{stage:'extract', videoPath}
     → false: state:'waiting', currentStage:'extract'
+  // When promoted from waiting: re-derive videoPath via getVideoPath(workDir) — no DB storage needed
 
 currentStage === 'extract':
   release('extract') → promote next EXT waiter if any
@@ -190,7 +193,7 @@ def handle_start(job_id, stage, work_dir, url, title, keyframes, stop_events, de
 
             elif stage == 'extract':
                 emit({'type': 'stage_start', 'jobId': job_id, 'stage': 'extract'})
-                # video_path loaded from checkpoint (cp.download["video_path"]) — not passed via command
+                # video_path passed explicitly via command — checkpoint not used for path resolution
                 groups = run_preprocess(work_dir, video_path, job_id, on_stage, on_progress, stop)
                 run_extract(work_dir, video_path, job_id, groups, on_stage, on_progress, stop)
                 if not stop.is_set():
