@@ -98,6 +98,60 @@ def test_start_generate_stage_emits_stage_start():
     assert len(events) >= 0  # sidecar must not crash
 
 
+def test_fetch_title_command_accepted_and_does_not_crash():
+    """fetch_title command is accepted by the sidecar without crashing.
+
+    The command fires a daemon thread that calls yt-dlp --print title.
+    With an invalid URL it will fail silently (no title event emitted),
+    but the sidecar must not crash or emit an error event.
+    """
+    with tempfile.TemporaryDirectory() as work_dir:
+        proc = subprocess.Popen(
+            [sys.executable, str(SIDECAR)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        proc.stdin.write(json.dumps({
+            "type": "fetch_title",
+            "jobId": "title-test-1",
+            "url": "https://invalid-url-that-does-not-exist.example.com/video",
+        }) + "\n")
+        proc.stdin.flush()
+        time.sleep(0.5)
+        proc.terminate()
+        out, _ = proc.communicate(timeout=3)
+        events = [json.loads(l) for l in out.strip().splitlines() if l.strip()]
+    # No error event should be emitted — fetch_title fails silently
+    assert all(e["type"] != "error" for e in events)
+    # No crash — all events are valid JSON with required fields
+    assert all("type" in e and "jobId" in e for e in events)
+
+
+def test_fetch_title_unknown_command_ignored():
+    """Removed command types (generate_notes) are silently ignored."""
+    with tempfile.TemporaryDirectory() as work_dir:
+        proc = subprocess.Popen(
+            [sys.executable, str(SIDECAR)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        proc.stdin.write(json.dumps({
+            "type": "generate_notes",
+            "jobId": "gen-test",
+            "workDir": work_dir,
+            "title": "Test",
+            "keyframes": [],
+        }) + "\n")
+        proc.stdin.flush()
+        time.sleep(0.3)
+        proc.terminate()
+        out, _ = proc.communicate(timeout=3)
+        lines = [json.loads(l) for l in out.strip().splitlines() if l.strip()]
+    assert len(lines) == 0
+
+
 def test_emit_each_event_on_its_own_line():
     """Each emitted JSON event must be on its own line with no other JSON on the same line.
 
