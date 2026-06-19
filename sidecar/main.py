@@ -42,7 +42,10 @@ _emit_lock = threading.Lock()
 
 def emit(event: dict) -> None:
     with _emit_lock:
-        print(json.dumps(event), flush=True)
+        # Write with explicit newline on both sides to prevent two rapid emits
+        # from being read as one line by Node.js readline.
+        sys.stdout.write("\n" + json.dumps(event) + "\n")
+        sys.stdout.flush()
 
 
 def _make_stop_queue(stop_event: threading.Event) -> StopQueue:
@@ -97,7 +100,6 @@ def handle_start(
             stop = _make_stop_queue(stop_event)
 
             if stage == "download":
-                print(f"[sidecar] {job_id[:8]} starting download", file=sys.stderr, flush=True)
                 run_download(
                     work_dir=work_path,
                     url=url,
@@ -106,7 +108,6 @@ def handle_start(
                     on_title=on_title,
                     stop=stop,
                 )
-                print(f"[sidecar] {job_id[:8]} download returned, stop={stop_event.is_set()}", file=sys.stderr, flush=True)
                 if not stop_event.is_set():
                     emit({"type": "done", "jobId": job_id})
 
@@ -156,13 +157,10 @@ def handle_start(
                 raise ValueError(f"Unknown stage: {stage!r}")
 
         except StopIteration:
-            print(f"[sidecar] {job_id[:8]} stage={stage} stopped (StopIteration)", file=sys.stderr, flush=True)
+            pass  # Clean stop — not an error
         except Exception as exc:
-            print(f"[sidecar] {job_id[:8]} stage={stage} exception: {exc}", file=sys.stderr, flush=True)
             if not stop_event.is_set():
                 emit({"type": "error", "jobId": job_id, "message": str(exc)})
-        else:
-            print(f"[sidecar] {job_id[:8]} stage={stage} completed normally, stop={stop_event.is_set()}", file=sys.stderr, flush=True)
         finally:
             _maybe_wipe(job_id, stop_events, stop_event, delete_dirs)
 

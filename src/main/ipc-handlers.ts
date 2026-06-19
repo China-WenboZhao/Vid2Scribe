@@ -364,7 +364,6 @@ export function forwardSidecarEvents(
     updateTitle(db, event.jobId, event.title)
   } else if (event.type === 'done') {
     const job = getJob(db, event.jobId)
-    console.log(`[ipc] done event for ${event.jobId.slice(0,8)} currentStage=${job?.currentStage} state=${job?.state}`)
     if (!job) return
 
     const completedWithCurrent = [
