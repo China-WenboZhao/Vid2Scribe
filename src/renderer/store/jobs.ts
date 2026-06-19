@@ -37,7 +37,9 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
   filteredJobs: (tab) => {
     const { jobs } = get()
     switch (tab) {
-      case 'active':  return jobs.filter(j => ['running', 'waiting', 'paused', 'needs_review'].includes(j.state))
+      case 'active':  return jobs.filter(j => ['running', 'waiting'].includes(j.state))
+      case 'review':  return jobs.filter(j => j.state === 'needs_review')
+      case 'paused':  return jobs.filter(j => j.state === 'paused')
       case 'done':    return jobs.filter(j => j.state === 'done')
       default:        return jobs
     }

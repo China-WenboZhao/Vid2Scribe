@@ -26,7 +26,7 @@ export interface Job {
   stagePct: number             // 0-100, progress within current stage
 }
 
-export type FilterTab = 'all' | 'active' | 'done'
+export type FilterTab = 'all' | 'active' | 'review' | 'paused' | 'done'
 
 // IPC event emitted by Python sidecar
 export interface SidecarEvent {

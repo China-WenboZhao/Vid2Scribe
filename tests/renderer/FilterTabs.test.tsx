@@ -22,19 +22,21 @@ beforeEach(() => {
 })
 
 describe('FilterTabs', () => {
-  it('renders all 3 tabs', () => {
+  it('renders all 5 tabs', () => {
     render(<FilterTabs />)
     expect(screen.getByText(/All/)).toBeInTheDocument()
     expect(screen.getByText(/Active/)).toBeInTheDocument()
+    expect(screen.getByText(/Review/)).toBeInTheDocument()
+    expect(screen.getByText(/Paused/)).toBeInTheDocument()
     expect(screen.getByText(/Done/)).toBeInTheDocument()
   })
 
   it('shows correct count badges', () => {
     render(<FilterTabs />)
-    // All = 4, Active = running+paused+needs_review = 3, Done = 1
+    // All=4, Active=running=1, Review=needs_review=1, Paused=1, Done=1
     expect(screen.getByText('4')).toBeInTheDocument()
-    expect(screen.getByText('3')).toBeInTheDocument()
-    expect(screen.getByText('1')).toBeInTheDocument()
+    const ones = screen.getAllByText('1')
+    expect(ones).toHaveLength(4)
   })
 
   it('clicking a tab updates the active filter', () => {

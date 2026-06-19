@@ -5,6 +5,8 @@ import type { FilterTab } from '../../types'
 const TABS: { key: FilterTab; label: string }[] = [
   { key: 'all',    label: 'All' },
   { key: 'active', label: 'Active' },
+  { key: 'review', label: 'Review' },
+  { key: 'paused', label: 'Paused' },
   { key: 'done',   label: 'Done' },
 ]
 
@@ -14,6 +16,8 @@ export function FilterTabs() {
   const counts: Record<FilterTab, number> = {
     all:    jobs.length,
     active: filteredJobs('active').length,
+    review: filteredJobs('review').length,
+    paused: filteredJobs('paused').length,
     done:   filteredJobs('done').length,
   }
 
