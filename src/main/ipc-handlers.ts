@@ -102,6 +102,8 @@ export function registerIpcHandlers(
       startJobStage(db, sidecar, job, 'download')
     } else {
       waitJobStage(db, job, 'download')
+      // Fetch title eagerly for waiting jobs — DL won't start until a slot is free
+      sidecar.send({ type: 'fetch_title', jobId: job.id, url })
     }
     return getJob(db, job.id)
   })

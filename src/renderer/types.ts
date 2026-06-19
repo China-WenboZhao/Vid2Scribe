@@ -44,7 +44,7 @@ export interface SidecarEvent {
 
 // Commands sent TO the sidecar via stdin
 export interface SidecarCommand {
-  type: 'start' | 'pause' | 'delete'
+  type: 'start' | 'pause' | 'delete' | 'fetch_title'
   jobId: string
   stage?: 'download' | 'extract' | 'generate'
   workDir?: string

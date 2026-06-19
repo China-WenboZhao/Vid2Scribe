@@ -204,6 +204,17 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                 stop_events=stop_events,
                 delete_dirs=delete_dirs,
             )
+        elif t == "fetch_title":
+            url = cmd.get("url", "")
+            def _fetch(jid=job_id, u=url):
+                try:
+                    from engine.pipeline.download import _fetch_title
+                    title = _fetch_title(u)
+                    if title:
+                        emit({"type": "title", "jobId": jid, "title": title})
+                except Exception:
+                    pass
+            threading.Thread(target=_fetch, daemon=True).start()
         elif t == "pause":
             ev = stop_events.get(job_id)
             if ev:
