@@ -75,17 +75,17 @@ function promoteWaiter(
   sidecar: SidecarManager,
   stage: SlotStage,
   promoted: Job,
-  win: BrowserWindow,
 ): void {
   const fresh = getJob(db, promoted.id)
   if (!fresh) return
   startJobStage(db, sidecar, fresh, stage)
-  win.webContents.send('job:event', { type: 'stage_start', jobId: fresh.id, stage })
+  // No renderer notification here — the caller's forwardSidecarEvents sends one
+  // broadcast at the end after all DB writes (current job + promoted waiter) are done.
 }
 
 export function registerIpcHandlers(
   db: Database.Database,
-  win: BrowserWindow,
+  _win: BrowserWindow,
   sidecar: SidecarManager,
   settingsPath: string,
   scheduler: ResourceScheduler,
@@ -115,7 +115,7 @@ export function registerIpcHandlers(
         scheduler.removeWaiting(id)
       } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
         const promoted = scheduler.removeActive(stage as SlotStage)
-        if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted, win)
+        if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted)
       }
     }
     sidecar.send({ type: 'delete', jobId: id, workDir: getWorkDir(id) })
@@ -133,7 +133,7 @@ export function registerIpcHandlers(
     } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
       // Job was running — release slot and promote next waiter
       const promoted = scheduler.removeActive(stage as SlotStage)
-      if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted, win)
+      if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted)
     }
 
     sidecar.send({ type: 'pause', jobId: id })
@@ -388,7 +388,7 @@ export function forwardSidecarEvents(
 
       // Release DL slot and promote next DL waiter (after this job's state is updated)
       const promoted = scheduler.release('download')
-      if (promoted) promoteWaiter(db, sidecar, 'download', promoted, win)
+      if (promoted) promoteWaiter(db, sidecar, 'download', promoted)
 
     } else if (job.currentStage === 'extract') {
       const keyframes = event.keyframes ?? []
@@ -435,7 +435,7 @@ export function forwardSidecarEvents(
 
       // Release EXT slot and promote next EXT waiter (after this job's state is updated)
       const promotedExt = scheduler.release('extract')
-      if (promotedExt) promoteWaiter(db, sidecar, 'extract', promotedExt, win)
+      if (promotedExt) promoteWaiter(db, sidecar, 'extract', promotedExt)
 
     } else if (job.currentStage === 'generate') {
       // Generate complete — release slot after updating this job's state
@@ -446,14 +446,14 @@ export function forwardSidecarEvents(
       }
 
       const promotedGen = scheduler.release('generate')
-      if (promotedGen) promoteWaiter(db, sidecar, 'generate', promotedGen, win)
+      if (promotedGen) promoteWaiter(db, sidecar, 'generate', promotedGen)
     }
 
   } else if (event.type === 'error') {
     const job = getJob(db, event.jobId)
     if (job?.currentStage && ['download', 'extract', 'generate'].includes(job.currentStage)) {
       const promoted = scheduler.release(job.currentStage as SlotStage)
-      if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted, win)
+      if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted)
     }
     updateJobState(db, event.jobId, {
       state: 'paused',
