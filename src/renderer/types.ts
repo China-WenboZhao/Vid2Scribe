@@ -1,5 +1,6 @@
 export type JobState =
   | 'running'
+  | 'waiting'       // waiting for a resource slot
   | 'paused'
   | 'needs_review'
   | 'done'
@@ -29,26 +30,28 @@ export type FilterTab = 'all' | 'active' | 'done'
 
 // IPC event emitted by Python sidecar
 export interface SidecarEvent {
-  type: 'stage_start' | 'error' | 'done' | 'title' | 'notes_chunk' | 'notes_done' | 'progress'
+  type: 'stage_start' | 'error' | 'done' | 'title' | 'notes_chunk' | 'progress'
   jobId: string
   stage?: Stage
   message?: string
   title?: string
-  keyframes?: string[]
+  keyframes?: string[]  // populated on EXT done
+  notesPath?: string    // populated on GEN done
   chunk?: string
-  notesPath?: string
   pct?: number
   detail?: string
 }
 
 // Commands sent TO the sidecar via stdin
 export interface SidecarCommand {
-  type: 'start' | 'pause' | 'resume' | 'delete' | 'generate_notes'
+  type: 'start' | 'pause' | 'delete'
   jobId: string
-  url?: string
+  stage?: 'download' | 'extract' | 'generate'
   workDir?: string
-  title?: string
-  keyframes?: string[]
+  url?: string         // download only
+  videoPath?: string   // extract only — passed explicitly, not read from checkpoint
+  title?: string       // generate only
+  keyframes?: string[] // generate only
 }
 
 export interface AppSettings {
