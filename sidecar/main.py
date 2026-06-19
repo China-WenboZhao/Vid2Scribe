@@ -97,6 +97,7 @@ def handle_start(
             stop = _make_stop_queue(stop_event)
 
             if stage == "download":
+                print(f"[sidecar] {job_id[:8]} starting download", file=sys.stderr, flush=True)
                 run_download(
                     work_dir=work_path,
                     url=url,
@@ -105,6 +106,7 @@ def handle_start(
                     on_title=on_title,
                     stop=stop,
                 )
+                print(f"[sidecar] {job_id[:8]} download returned, stop={stop_event.is_set()}", file=sys.stderr, flush=True)
                 if not stop_event.is_set():
                     emit({"type": "done", "jobId": job_id})
 
@@ -154,10 +156,13 @@ def handle_start(
                 raise ValueError(f"Unknown stage: {stage!r}")
 
         except StopIteration:
-            pass  # Clean stop — not an error
+            print(f"[sidecar] {job_id[:8]} stage={stage} stopped (StopIteration)", file=sys.stderr, flush=True)
         except Exception as exc:
+            print(f"[sidecar] {job_id[:8]} stage={stage} exception: {exc}", file=sys.stderr, flush=True)
             if not stop_event.is_set():
                 emit({"type": "error", "jobId": job_id, "message": str(exc)})
+        else:
+            print(f"[sidecar] {job_id[:8]} stage={stage} completed normally, stop={stop_event.is_set()}", file=sys.stderr, flush=True)
         finally:
             _maybe_wipe(job_id, stop_events, stop_event, delete_dirs)
 

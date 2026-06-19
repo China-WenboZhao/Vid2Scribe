@@ -51,8 +51,8 @@ function startJobStage(
   job: Job,
   stage: SlotStage,
 ): void {
-  sidecar.send(buildStartCommand(job, stage))
   updateJobState(db, job.id, { state: 'running', currentStage: stage })
+  sidecar.send(buildStartCommand(job, stage))
 }
 
 /**
@@ -364,6 +364,7 @@ export function forwardSidecarEvents(
     updateTitle(db, event.jobId, event.title)
   } else if (event.type === 'done') {
     const job = getJob(db, event.jobId)
+    console.log(`[ipc] done event for ${event.jobId.slice(0,8)} currentStage=${job?.currentStage} state=${job?.state}`)
     if (!job) return
 
     const completedWithCurrent = [
@@ -379,8 +380,8 @@ export function forwardSidecarEvents(
       if (!freshJob) return
       const acquired = scheduler.acquire('extract', freshJob)
       if (acquired) {
-        sidecar.send(buildStartCommand(freshJob, 'extract'))
         updateJobState(db, freshJob.id, { state: 'running', currentStage: 'extract', completedStages: completedWithCurrent })
+        sidecar.send(buildStartCommand(freshJob, 'extract'))
       } else {
         updateJobState(db, freshJob.id, { state: 'waiting', currentStage: 'extract', completedStages: completedWithCurrent })
       }
