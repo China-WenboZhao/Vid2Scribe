@@ -85,7 +85,6 @@ function promoteWaiter(
 
 export function registerIpcHandlers(
   db: Database.Database,
-  _win: BrowserWindow,
   sidecar: SidecarManager,
   settingsPath: string,
   scheduler: ResourceScheduler,

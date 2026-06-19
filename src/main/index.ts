@@ -75,7 +75,7 @@ app.whenReady().then(() => {
   sidecar.start()
 
   createWindow()
-  registerIpcHandlers(db, win, sidecar, settingsPath, scheduler)
+  registerIpcHandlers(db, sidecar, settingsPath, scheduler)
   resumeRunningJobs(db, sidecar)
 
 })
