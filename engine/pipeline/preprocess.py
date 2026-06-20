@@ -5,7 +5,6 @@ pause/resume works at frame granularity.
 """
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -34,24 +33,6 @@ class _Frame:
     cnn_feat: "object"  # numpy ndarray
 
 
-def _add_vendor_to_path() -> None:
-    repo_root = Path(__file__).parent.parent.parent
-    for candidate in [
-        repo_root / "vendor" / "video2slides",
-        repo_root.parent / "video2slides",
-    ]:
-        if candidate.exists() and str(candidate) not in sys.path:
-            sys.path.insert(0, str(candidate))
-            return
-
-
-def _ensure_classifier():
-    """Load the ResNet-34 slide classifier (cached singleton)."""
-    _add_vendor_to_path()
-    from algorithms.lazy_ocr.extractor import _ensure_classifier_checkpoint, _get_classifier
-    return _get_classifier()
-
-
 def _classify_frames(
     frame_paths: list[Path],
     *,
@@ -69,13 +50,13 @@ def _classify_frames(
     periodically to persist mid-classify state.
     already_classified: count of frames already done (for progress reporting).
     """
-    import numpy as np
+    import numpy as _np
     from PIL import Image
 
-    model = _ensure_classifier()
-    _add_vendor_to_path()
-    from lecture2notes.models.slide_classifier import inference as ln_inference
+    from engine.slide_classifier import inference as sc_inference
+    from engine.slide_classifier.model import get_model
 
+    model = get_model()
     kept: list[_Frame] = []
     classes: list[str] = []
     total = len(frame_paths)
@@ -88,12 +69,11 @@ def _classify_frames(
 
         with Image.open(str(p)) as img:
             img = img.convert("RGB")
-            class_name, _idx, _probs, feats = ln_inference.get_prediction(
+            class_name, _idx, _probs, feats = sc_inference.get_prediction(
                 model, img, extract_features=True,
             )
         classes.append(class_name)
         if class_name in _KEEP_CLASSES:
-            import numpy as _np
             kept.append(_Frame(
                 index=already_classified + i,
                 timestamp=frame_timestamp(already_classified + i, sample_seconds),

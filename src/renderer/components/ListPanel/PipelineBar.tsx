@@ -1,4 +1,3 @@
-import React from 'react'
 import type { Stage, JobState } from '../../types'
 
 const STAGES: Stage[] = ['download', 'extract', 'review', 'generate']

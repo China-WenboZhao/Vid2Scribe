@@ -2,6 +2,12 @@ node_modules
 dist
 dist-electron
 out
+build
+
+# Lock files — not committed (internal registry differences between contributors)
+package-lock.json
+
+# OS / editor
 .DS_Store
 .eslintcache
 *.log*
@@ -13,4 +19,8 @@ __pycache__/
 *.pyc
 *.pyo
 .pytest_cache/
-tsconfig.web.tsbuildinfo
+.venv
+
+# Build artifacts
+tsconfig.*.tsbuildinfo
+engine/slide_classifier/_cache/

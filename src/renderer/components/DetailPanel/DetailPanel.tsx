@@ -1,4 +1,3 @@
-import React from 'react'
 import { useJobsStore } from '../../store/jobs'
 import { EmptyState } from './EmptyState'
 import { SpinnerView } from './SpinnerView'

@@ -1,9 +1,9 @@
-"""Locate the Python interpreter that has lazy_ocr's dependencies installed.
+"""Locate the Python interpreter that has Vid2Scribe's dependencies installed.
 
 Priority:
 1. VENV_PYTHON env var (set by Electron main before spawning sidecar)
-2. Sibling video2slides venv: <repo_root>/../video2slides/.venv/bin/python3
-3. 'python3' on PATH (fallback — may lack deps)
+2. .venv inside the repo root (created by: python3 -m venv .venv && pip install -r requirements.txt)
+3. 'python3' on PATH (fallback)
 """
 from __future__ import annotations
 
@@ -18,15 +18,11 @@ def find_python() -> str:
     if env_python:
         return env_python
 
-    # 2. Sibling video2slides venv
+    # 2. Repo-local venv
     repo_root = Path(__file__).parent.parent
-    candidates = [
-        repo_root / "vendor" / "video2slides" / ".venv" / "bin" / "python3",
-        repo_root.parent / "video2slides" / ".venv" / "bin" / "python3",
-    ]
-    for candidate in candidates:
-        if candidate.exists():
-            return str(candidate)
+    local_venv = repo_root / ".venv" / "bin" / "python3"
+    if local_venv.exists():
+        return str(local_venv)
 
     # 3. PATH fallback
     return shutil.which("python3") or "python3"

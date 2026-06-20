@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { FilterTabs } from './FilterTabs'
 import { JobRow } from './JobRow'
 import { BulkBar } from './BulkBar'

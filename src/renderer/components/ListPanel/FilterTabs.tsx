@@ -1,4 +1,3 @@
-import React from 'react'
 import { useJobsStore } from '../../store/jobs'
 import type { FilterTab } from '../../types'
 

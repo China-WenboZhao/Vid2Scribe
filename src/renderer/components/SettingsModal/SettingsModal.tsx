@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import type { AppSettings } from '../../types'
 import { useSettingsStore } from '../../store/settings'
 import './SettingsModal.css'

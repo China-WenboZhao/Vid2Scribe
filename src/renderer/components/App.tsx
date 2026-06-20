@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { TitleBar } from './TitleBar'
 import { ListPanel } from './ListPanel/ListPanel'
 import { DetailPanel } from './DetailPanel/DetailPanel'

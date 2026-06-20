@@ -1,4 +1,4 @@
-import React from 'react'
+import { useState, type ReactNode, type MouseEvent } from 'react'
 import { useJobsStore } from '../../store/jobs'
 import { useSettingsStore } from '../../store/settings'
 import { PipelineBar } from './PipelineBar'
@@ -6,7 +6,7 @@ import type { Job } from '../../types'
 
 const STAGE_LABEL: Record<string, string> = { download: 'DL', extract: 'EXT', generate: 'GEN' }
 
-function statusText(job: Job): React.ReactNode {
+function statusText(job: Job): ReactNode {
   if (job.state === 'running') {
     const stageLabel = job.currentStage ? (STAGE_LABEL[job.currentStage] ?? '') : ''
     const label = stageLabel ? `In Progress · ${stageLabel}` : 'In Progress'
@@ -28,7 +28,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
   const { settings } = useSettingsStore()
   const isSelected = selectedJobId === job.id
   const showPipeline = ['running', 'waiting', 'paused', 'needs_review'].includes(job.state)
-  const [hovered, setHovered] = React.useState(false)
+  const [hovered, setHovered] = useState(false)
 
   const quickAction: { label: string; color?: string; action: () => Promise<void> } | null = (() => {
     if (job.state === 'running')
@@ -57,7 +57,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
     return null
   })()
 
-  const handleAction = async (e: React.MouseEvent) => {
+  const handleAction = async (e: MouseEvent) => {
     e.stopPropagation()
     if (!quickAction) return
     await quickAction.action()

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import type { Job } from '../../types'
 import { useJobsStore } from '../../store/jobs'
 import {

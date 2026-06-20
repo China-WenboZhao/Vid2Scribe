@@ -1,0 +1,29 @@
+# Vid2Scribe Python dependencies
+# Requires Python 3.12  (see .python-version)
+# Install with: pip install -r requirements.txt
+#
+# System dependencies (install separately):
+#   macOS:   brew install ffmpeg tesseract
+#   Linux:   sudo apt install ffmpeg tesseract-ocr
+#   Windows: winget install ffmpeg  (tesseract via https://github.com/UB-Mannheim/tesseract/wiki)
+#
+# ffmpeg is required (frame sampling, keyframe extraction, frame capture).
+# tesseract is the OCR fallback; on macOS, Apple Vision is used by default.
+
+# Frame classification (ResNet-34 slide classifier)
+torch>=2.0
+torchvision>=0.15
+pytorch-lightning>=2.0
+Pillow>=10.0
+numpy>=1.24
+
+# Video download
+yt-dlp>=2024.1.1
+
+# OCR
+ocrmac>=0.3        # macOS only — Apple Vision wrapper (PyObjC-based)
+# winocr           # Windows only — uncomment on Windows
+
+# Notes generation (API backends — install whichever you use)
+openai>=1.0        # preferredAiBackend=openai or openrouter
+anthropic>=0.25    # preferredAiBackend=anthropic

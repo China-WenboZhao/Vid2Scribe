@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useJobsStore } from '../store/jobs'
 
 interface Props {
