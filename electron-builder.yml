@@ -38,8 +38,8 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 extraResources:
-  - from: sidecar
-    to: sidecar
+  - from: sidecar.py
+    to: sidecar.py
   - from: engine
     to: engine
 npmRebuild: false

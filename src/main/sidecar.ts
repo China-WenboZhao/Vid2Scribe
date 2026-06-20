@@ -9,9 +9,9 @@ import { getAllJobs, updateJobState } from './db'
 
 function getSidecarPath(): string {
   if (app.isPackaged) {
-    return join(process.resourcesPath, 'sidecar', 'main.py')
+    return join(process.resourcesPath, 'sidecar.py')
   }
-  return join(__dirname, '../../sidecar/main.py')
+  return join(__dirname, '../../sidecar.py')
 }
 
 function getEnginePath(): string {

@@ -257,3 +257,17 @@ def run_extract(
     mark_stage_done(work_dir, cp, "extract", next_stage="done")
     on_progress(job_id, "extract", 0, f"extracted {len(keyframe_paths)} slides")
     return keyframe_paths
+
+
+def cleanup_work_dir(work_dir: Path) -> None:
+    """Remove large/temporary artifacts once extraction is complete.
+
+    Keeps: slide_*.png, pipeline_checkpoint.json, notes.md, and the source
+    video (needed for notes generation). Removes: sampled frames (_samples/)
+    and CNN feature store (_features.npz).
+    """
+    import shutil
+    samples = work_dir / "_samples"
+    if samples.exists():
+        shutil.rmtree(samples, ignore_errors=True)
+    (work_dir / "_features.npz").unlink(missing_ok=True)

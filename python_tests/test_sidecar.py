@@ -5,7 +5,7 @@ import time
 import tempfile
 from pathlib import Path
 
-SIDECAR = Path(__file__).parent.parent / "sidecar" / "main.py"
+SIDECAR = Path(__file__).parent.parent / "sidecar.py"
 
 
 def run_sidecar_command(cmd: dict) -> list[dict]:

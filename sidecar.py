@@ -29,10 +29,10 @@ import threading
 from pathlib import Path
 from typing import IO
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).parent))
 from engine.pipeline.download import run_download
 from engine.pipeline.preprocess import run_preprocess
-from engine.pipeline.extract import run_extract
+from engine.pipeline.extract import run_extract, cleanup_work_dir
 from engine.pipeline.checkpoint import load_checkpoint
 from engine.pipeline.stop_queue import StopQueue
 from engine.notes_generator import generate_notes
@@ -134,6 +134,7 @@ def handle_start(
                         stop=stop,
                     )
                 if not stop_event.is_set():
+                    cleanup_work_dir(work_path)
                     cp = load_checkpoint(work_path, job_id=job_id, url="")
                     extracted_keyframes: list[str] = cp.extract.get("keyframes", [])
                     emit({"type": "done", "jobId": job_id, "keyframes": extracted_keyframes})
