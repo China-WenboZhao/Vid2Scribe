@@ -16,7 +16,7 @@ _sm = torch.nn.Softmax(dim=1)
 
 def load_model(model_path: str):
     """Load SlideClassifier from a pytorch-lightning checkpoint."""
-    model = SlideClassifier.load_from_checkpoint(model_path)
+    model = SlideClassifier.load_from_checkpoint(model_path, weights_only=False)
     model.eval()
     return model
 
