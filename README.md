@@ -74,6 +74,13 @@ npm run build:win
 npm run build:linux
 ```
 
+> **Note:** The built app does not bundle Python. It expects Python 3.12 with
+> all dependencies installed on the host machine (steps 1–3 above). The app
+> locates the interpreter via the `.venv` in the repo root, the `VENV_PYTHON`
+> env var, or `python3` on PATH — in that order. A user who receives only the
+> `.dmg` / installer without completing the Python setup will get an error on
+> the first job run.
+
 ## Development
 
 ```bash
