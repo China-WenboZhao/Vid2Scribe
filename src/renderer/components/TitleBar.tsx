@@ -25,7 +25,6 @@ export function TitleBar({ onSettings }: Props) {
     fontSize: 'var(--text-base)',
     fontWeight: 'var(--weight-semibold)',
     color: 'var(--color-text-primary)',
-    WebkitAppRegion: 'no-drag',
     flex: 1,
   }
 
