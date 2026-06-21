@@ -45,9 +45,15 @@ def find_claude() -> str:
     if on_path:
         return on_path
 
-    asbx_path = Path.home() / ".toolbox" / "bin" / "claude"
-    if asbx_path.exists():
-        return str(asbx_path)
+    # zsh sources ~/.zshrc only in interactive mode; bash uses login mode for ~/.bash_profile
+    for cmd in [["zsh", "-ic", "which claude"], ["bash", "-lc", "which claude"]]:
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+            shell_path = result.stdout.strip()
+            if shell_path and Path(shell_path).exists():
+                return shell_path
+        except Exception:
+            pass
 
     raise RuntimeError("No claude CLI found. Install Claude Code or set CLAUDE_CLI_PATH.")
 

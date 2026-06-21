@@ -23,7 +23,9 @@ _inference_lock = threading.Lock()
 
 def load_model(model_path: str):
     """Load SlideClassifier from a pytorch-lightning checkpoint."""
-    model = SlideClassifier.load_from_checkpoint(model_path, weights_only=False)
+    # pretrained=False skips downloading ImageNet weights that get immediately
+    # overwritten by the checkpoint anyway — all final weights are in the .ckpt.
+    model = SlideClassifier.load_from_checkpoint(model_path, weights_only=False, pretrained=False)
     model.eval()
     return model
 
