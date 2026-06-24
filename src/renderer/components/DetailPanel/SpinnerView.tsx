@@ -5,8 +5,6 @@ interface Props { job: Job }
 
 export function SpinnerView({ job }: Props) {
   const { setJobs } = useJobsStore()
-  const isPurple = job.currentStage === 'generate'
-
   const handlePause = async () => {
     await window.vid2scribe.pauseJob(job.id)
     window.vid2scribe.getJobs().then(setJobs)
@@ -27,7 +25,7 @@ export function SpinnerView({ job }: Props) {
       <div style={{
         width: 36, height: 36,
         border: '3px solid var(--color-surface-3)',
-        borderTopColor: isPurple ? 'var(--color-purple)' : 'var(--color-accent)',
+        borderTopColor: 'var(--color-accent)',
         borderRadius: '50%',
         animation: job.state === 'waiting' ? 'none' : 'spin 0.8s linear infinite',
         opacity: job.state === 'waiting' ? 0.4 : 1,
