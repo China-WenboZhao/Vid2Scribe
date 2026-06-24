@@ -25,11 +25,11 @@ function getWorkDir(jobId: string): string {
  * Build the unified `start` command for a given stage.
  * videoPath for extract is derived fresh from disk (never stored in DB).
  */
-function buildStartCommand(job: Job, stage: SlotStage): SidecarCommand {
+function buildStartCommand(job: Job, stage: SlotStage, settings: AppSettings): SidecarCommand {
   const workDir = getWorkDir(job.id)
   switch (stage) {
     case 'download':
-      return { type: 'start', jobId: job.id, stage: 'download', workDir, url: job.url }
+      return { type: 'start', jobId: job.id, stage: 'download', workDir, url: job.url, browserForCookies: settings.browserForCookies }
     case 'extract': {
       const videoPath = getVideoPath(workDir) ?? ''
       return { type: 'start', jobId: job.id, stage: 'extract', workDir, videoPath }
@@ -50,9 +50,10 @@ function startJobStage(
   sidecar: SidecarManager,
   job: Job,
   stage: SlotStage,
+  settingsPath: string,
 ): void {
   updateJobState(db, job.id, { state: 'running', currentStage: stage })
-  sidecar.send(buildStartCommand(job, stage))
+  sidecar.send(buildStartCommand(job, stage, readSettings(settingsPath)))
 }
 
 /**
@@ -75,10 +76,11 @@ function promoteWaiter(
   sidecar: SidecarManager,
   stage: SlotStage,
   promoted: Job,
+  settingsPath: string,
 ): void {
   const fresh = getJob(db, promoted.id)
   if (!fresh) return
-  startJobStage(db, sidecar, fresh, stage)
+  startJobStage(db, sidecar, fresh, stage, settingsPath)
   // No renderer notification here — the caller's forwardSidecarEvents sends one
   // broadcast at the end after all DB writes (current job + promoted waiter) are done.
 }
@@ -99,11 +101,11 @@ export function registerIpcHandlers(
 
     const acquired = scheduler.acquire('download', job)
     if (acquired) {
-      startJobStage(db, sidecar, job, 'download')
+      startJobStage(db, sidecar, job, 'download', settingsPath)
     } else {
       waitJobStage(db, job, 'download')
       // Fetch title eagerly for waiting jobs — DL won't start until a slot is free
-      sidecar.send({ type: 'fetch_title', jobId: job.id, url })
+      sidecar.send({ type: 'fetch_title', jobId: job.id, url, browserForCookies: readSettings(settingsPath).browserForCookies })
     }
     return getJob(db, job.id)
   })
@@ -116,7 +118,7 @@ export function registerIpcHandlers(
         scheduler.removeWaiting(id)
       } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
         const promoted = scheduler.removeActive(stage as SlotStage)
-        if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted)
+        if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted, settingsPath)
       }
     }
     sidecar.send({ type: 'delete', jobId: id, workDir: getWorkDir(id) })
@@ -134,7 +136,7 @@ export function registerIpcHandlers(
     } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
       // Job was running — release slot and promote next waiter
       const promoted = scheduler.removeActive(stage as SlotStage)
-      if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted)
+      if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted, settingsPath)
     }
 
     sidecar.send({ type: 'pause', jobId: id })
@@ -150,7 +152,7 @@ export function registerIpcHandlers(
 
     const acquired = scheduler.acquire(stage as SlotStage, job)
     if (acquired) {
-      startJobStage(db, sidecar, job, stage as SlotStage)
+      startJobStage(db, sidecar, job, stage as SlotStage, settingsPath)
     } else {
       waitJobStage(db, job, stage as SlotStage)
     }
@@ -175,7 +177,7 @@ export function registerIpcHandlers(
     // Treat as a resume-like operation.
     const acquired = scheduler.acquire('generate', job)
     if (acquired) {
-      startJobStage(db, sidecar, job, 'generate')
+      startJobStage(db, sidecar, job, 'generate', settingsPath)
     } else {
       waitJobStage(db, job, 'generate')
     }
@@ -329,6 +331,7 @@ export function registerIpcHandlers(
     if (settings.apiKeys.openai) keys['OPENAI_API_KEY'] = settings.apiKeys.openai
     if (settings.apiKeys.openrouter) keys['OPENROUTER_API_KEY'] = settings.apiKeys.openrouter
     sidecar.setApiKeys(keys)
+    sidecar.setBrowserForCookies(settings.browserForCookies)
   })
 }
 
@@ -383,14 +386,14 @@ export function forwardSidecarEvents(
       const acquired = scheduler.acquire('extract', freshJob)
       if (acquired) {
         updateJobState(db, freshJob.id, { state: 'running', currentStage: 'extract', completedStages: completedWithCurrent })
-        sidecar.send(buildStartCommand(freshJob, 'extract'))
+        sidecar.send(buildStartCommand(freshJob, 'extract', readSettings(settingsPath)))
       } else {
         updateJobState(db, freshJob.id, { state: 'waiting', currentStage: 'extract', completedStages: completedWithCurrent })
       }
 
       // Release DL slot and promote next DL waiter (after this job's state is updated)
       const promoted = scheduler.release('download')
-      if (promoted) promoteWaiter(db, sidecar, 'download', promoted)
+      if (promoted) promoteWaiter(db, sidecar, 'download', promoted, settingsPath)
 
     } else if (job.currentStage === 'extract') {
       const keyframes = event.keyframes ?? []
@@ -437,7 +440,7 @@ export function forwardSidecarEvents(
 
       // Release EXT slot and promote next EXT waiter (after this job's state is updated)
       const promotedExt = scheduler.release('extract')
-      if (promotedExt) promoteWaiter(db, sidecar, 'extract', promotedExt)
+      if (promotedExt) promoteWaiter(db, sidecar, 'extract', promotedExt, settingsPath)
 
     } else if (job.currentStage === 'generate') {
       // Generate complete — release slot after updating this job's state
@@ -448,14 +451,14 @@ export function forwardSidecarEvents(
       }
 
       const promotedGen = scheduler.release('generate')
-      if (promotedGen) promoteWaiter(db, sidecar, 'generate', promotedGen)
+      if (promotedGen) promoteWaiter(db, sidecar, 'generate', promotedGen, settingsPath)
     }
 
   } else if (event.type === 'error') {
     const job = getJob(db, event.jobId)
     if (job?.currentStage && ['download', 'extract', 'generate'].includes(job.currentStage)) {
       const promoted = scheduler.release(job.currentStage as SlotStage)
-      if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted)
+      if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted, settingsPath)
     }
     updateJobState(db, event.jobId, {
       state: 'error',

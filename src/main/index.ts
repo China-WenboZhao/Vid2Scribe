@@ -90,6 +90,7 @@ app.whenReady().then(() => {
   })
   sidecar.setDb(db)
   sidecar.setApiKeys(initialKeys)
+  sidecar.setBrowserForCookies(initialSettings.browserForCookies)
   sidecar.start()
 
   createWindow()

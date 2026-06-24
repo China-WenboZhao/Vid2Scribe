@@ -91,6 +91,20 @@ def extract_frame(video: Path, t: float, out: Path) -> None:
 
 # ---------- yt-dlp download ---------- #
 
+def _yt_dlp_browser_flags() -> list[str]:
+    """Return yt-dlp flags for cookies, impersonation, and JS runtime."""
+    flags: list[str] = []
+    browser = os.environ.get("YT_DLP_COOKIES_BROWSER", "")
+    if browser:
+        flags += ["--cookies-from-browser", browser]
+        flags += ["--impersonate", browser]
+    js = shutil.which("node") or shutil.which("deno")
+    if js:
+        runtime = "deno" if js.endswith("deno") else "node"
+        flags += ["--js-runtimes", f"{runtime}:{js}"]
+    return flags
+
+
 def _find_yt_dlp() -> str:
     """Find yt-dlp binary: PATH first, then sibling to current Python interpreter."""
     found = shutil.which("yt-dlp")
@@ -129,13 +143,7 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
     # Resume from partial download if a .part file exists.
     if list(out_dir.glob("video.*.part")) or list(out_dir.glob("video.part")):
         cmd.append("-c")
-    browser = os.environ.get("YT_DLP_COOKIES_BROWSER", "chrome")
-    if browser:
-        cmd += ["--cookies-from-browser", browser]
-    js = shutil.which("node") or shutil.which("deno")
-    if js:
-        runtime = "deno" if js.endswith("deno") else "node"
-        cmd += ["--js-runtimes", f"{runtime}:{js}"]
+    cmd += _yt_dlp_browser_flags()
     cmd.append(url)
 
     import threading

@@ -24,6 +24,7 @@ Protocol:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -70,6 +71,7 @@ def handle_start(
     video_path: str,
     title: str,
     keyframes: list,
+    browser_for_cookies: str,
     stop_events: dict,
     delete_dirs: dict,
 ) -> None:
@@ -100,6 +102,8 @@ def handle_start(
             stop = _make_stop_queue(stop_event)
 
             if stage == "download":
+                if browser_for_cookies:
+                    os.environ["YT_DLP_COOKIES_BROWSER"] = browser_for_cookies
                 run_download(
                     work_dir=work_path,
                     url=url,
@@ -202,15 +206,17 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                 video_path=cmd.get("videoPath", ""),
                 title=cmd.get("title", ""),
                 keyframes=cmd.get("keyframes", []),
+                browser_for_cookies=cmd.get("browserForCookies", ""),
                 stop_events=stop_events,
                 delete_dirs=delete_dirs,
             )
         elif t == "fetch_title":
             url = cmd.get("url", "")
-            def _fetch(jid=job_id, u=url):
+            browser = cmd.get("browserForCookies", "")
+            def _fetch(jid=job_id, u=url, b=browser):
                 try:
                     from engine.pipeline.download import _fetch_title
-                    title = _fetch_title(u)
+                    title = _fetch_title(u, browser=b or None)
                     if title:
                         emit({"type": "title", "jobId": jid, "title": title})
                 except Exception:

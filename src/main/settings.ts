@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   exportDirectory: '',
   maxParallelJobs: 'auto',
   quickExportFormat: 'md',
+  browserForCookies: 'chrome',
 }
 
 export function readSettings(settingsPath: string): AppSettings {

@@ -19,6 +19,7 @@ numpy>=1.24
 
 # Video download
 yt-dlp>=2024.1.1
+curl_cffi>=0.10     # TLS impersonation for anti-bot bypass (Bilibili, etc.)
 
 # OCR
 ocrmac>=0.3        # macOS only — Apple Vision wrapper (PyObjC-based)

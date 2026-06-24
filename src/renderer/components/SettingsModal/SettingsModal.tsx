@@ -125,6 +125,24 @@ export function SettingsModal({ isOpen, onClose }: Props) {
           </div>
 
           <div className="settings-section">
+            <div className="settings-section-title">Download</div>
+            <div className="settings-row">
+              <div style={{ flex: 1 }}>
+                <div className="settings-label">Browser for Cookies</div>
+                <div className="settings-description">Read login sessions and impersonate this browser for video downloads</div>
+              </div>
+              <select
+                className="settings-select"
+                value={settings.browserForCookies}
+                onChange={e => update({ browserForCookies: e.target.value as AppSettings['browserForCookies'] })}
+              >
+                <option value="chrome">Chrome</option>
+                <option value="firefox">Firefox</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="settings-section">
             <div className="settings-section-title">Export</div>
             <div className="settings-row">
               <div className="settings-label">Quick Export Format</div>

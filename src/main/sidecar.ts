@@ -38,6 +38,7 @@ export class SidecarManager {
   private onEvent: (event: SidecarEvent) => void
   private db: Database.Database | null = null
   private apiKeys: Record<string, string> = {}
+  private browserForCookies: string = 'chrome'
 
   constructor(onEvent: (event: SidecarEvent) => void) {
     this.onEvent = onEvent
@@ -49,6 +50,10 @@ export class SidecarManager {
 
   setApiKeys(keys: Record<string, string>): void {
     this.apiKeys = { ...keys }
+  }
+
+  setBrowserForCookies(browser: string): void {
+    this.browserForCookies = browser
   }
 
   start(): void {
@@ -70,6 +75,7 @@ export class SidecarManager {
       env: {
         ...process.env,
         VENV_PYTHON: venvPython,
+        YT_DLP_COOKIES_BROWSER: this.browserForCookies,
         ...this.apiKeys,
       },
     })

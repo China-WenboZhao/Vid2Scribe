@@ -53,6 +53,7 @@ export interface SidecarCommand {
   videoPath?: string   // extract only — passed explicitly, not read from checkpoint
   title?: string       // generate only
   keyframes?: string[] // generate only
+  browserForCookies?: string  // download only — browser to read cookies from
 }
 
 export interface AppSettings {
@@ -66,6 +67,7 @@ export interface AppSettings {
   exportDirectory: string
   maxParallelJobs: number | 'auto'
   quickExportFormat: 'md' | 'pdf'
+  browserForCookies: 'chrome' | 'firefox'
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -75,4 +77,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   exportDirectory: '',
   maxParallelJobs: 'auto',
   quickExportFormat: 'md',
+  browserForCookies: 'chrome',
 }

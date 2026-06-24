@@ -1,22 +1,26 @@
 """Download stage: yt-dlp fetch with checkpoint and title extraction."""
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Callable, Optional
 
 from .checkpoint import PipelineCheckpoint, load_checkpoint, update_download
 from .stop_queue import StopQueue
-from .video_utils import download_video
+from .video_utils import _find_yt_dlp, _yt_dlp_browser_flags, download_video
 
 
-def _fetch_title(url: str, video_path: Optional[Path] = None) -> Optional[str]:
+def _fetch_title(url: str, video_path: Optional[Path] = None, browser: Optional[str] = None) -> Optional[str]:
     """Get the video title via yt-dlp metadata query, falling back to ffprobe."""
+    if browser:
+        os.environ["YT_DLP_COOKIES_BROWSER"] = browser
     try:
-        from .video_utils import _find_yt_dlp
+        cmd = [_find_yt_dlp(), "--print", "title", "--no-download", "--no-playlist"]
+        cmd += _yt_dlp_browser_flags()
+        cmd.append(url)
         result = subprocess.run(
-            [_find_yt_dlp(), "--print", "title", "--no-download", "--no-playlist", url],
-            capture_output=True, text=True, timeout=30,
+            cmd, capture_output=True, text=True, timeout=30,
         )
         title = result.stdout.strip()
         if title and title != "NA":
