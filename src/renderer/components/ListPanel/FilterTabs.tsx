@@ -6,6 +6,7 @@ const TABS: { key: FilterTab; label: string }[] = [
   { key: 'active', label: 'Active' },
   { key: 'review', label: 'Review' },
   { key: 'paused', label: 'Paused' },
+  { key: 'error',  label: 'Errors' },
   { key: 'done',   label: 'Done' },
 ]
 
@@ -17,6 +18,7 @@ export function FilterTabs() {
     active: filteredJobs('active').length,
     review: filteredJobs('review').length,
     paused: filteredJobs('paused').length,
+    error:  filteredJobs('error').length,
     done:   filteredJobs('done').length,
   }
 

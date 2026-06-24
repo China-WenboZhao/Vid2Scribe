@@ -127,6 +127,7 @@ def _make_fake_popen(work_dir, captured_cmds):
         proc = MagicMock()
         proc.poll.return_value = 0
         proc.returncode = 0
+        proc.stderr = iter([])
         return proc
     return fake_popen
 

@@ -83,4 +83,19 @@ describe('JobRow', () => {
     render(<JobRow job={makeJob({ state: 'waiting', currentStage: 'download' })} bulkMode={true} checked={false} onCheck={vi.fn()} />)
     expect(screen.getByText('⏸')).toBeInTheDocument()
   })
+
+  it('shows error status for error job', () => {
+    render(<JobRow job={makeJob({ state: 'error', currentStage: 'extract', errorMessage: 'ffmpeg failed' })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText(/⚠ Error/)).toBeInTheDocument()
+  })
+
+  it('shows pipeline bar for error job', () => {
+    render(<JobRow job={makeJob({ state: 'error', currentStage: 'extract' })} bulkMode={false} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByTestId('pipeline-bar')).toBeInTheDocument()
+  })
+
+  it('shows Retry quick action for error job (bulkMode)', () => {
+    render(<JobRow job={makeJob({ state: 'error', currentStage: 'extract', errorMessage: 'oops' })} bulkMode={true} checked={false} onCheck={vi.fn()} />)
+    expect(screen.getByText('↺')).toBeInTheDocument()
+  })
 })

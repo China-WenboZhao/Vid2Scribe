@@ -5,7 +5,7 @@ import { app } from 'electron'
 import readline from 'readline'
 import type Database from 'better-sqlite3'
 import type { SidecarEvent, SidecarCommand } from '../renderer/types'
-import { getAllJobs, updateJobState } from './db'
+import { getAllJobs } from './db'
 
 function getSidecarPath(): string {
   if (app.isPackaged) {
@@ -86,7 +86,6 @@ export class SidecarManager {
       if (this.db) {
         const runningJobs = getAllJobs(this.db).filter(j => j.state === 'running')
         for (const job of runningJobs) {
-          updateJobState(this.db, job.id, { state: 'paused', errorMessage: 'Sidecar process exited unexpectedly' })
           this.onEvent({ type: 'error', jobId: job.id, message: 'Sidecar process exited unexpectedly' })
         }
       }

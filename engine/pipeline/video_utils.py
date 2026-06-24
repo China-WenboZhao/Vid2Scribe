@@ -138,7 +138,17 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
         cmd += ["--js-runtimes", f"{runtime}:{js}"]
     cmd.append(url)
 
-    proc = _sp.Popen(cmd)
+    import threading
+    stderr_lines: list[str] = []
+
+    proc = _sp.Popen(cmd, stderr=_sp.PIPE, text=True)
+
+    def _drain_stderr():
+        for line in proc.stderr:
+            stderr_lines.append(line)
+    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
+    stderr_thread.start()
+
     while proc.poll() is None:
         if stop is not None and stop.is_set():
             proc.terminate()
@@ -149,8 +159,12 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
             raise StopIteration("stopped during download")
         time.sleep(0.5)
 
+    stderr_thread.join(timeout=2)
+
     if proc.returncode != 0:
-        raise RuntimeError(f"yt-dlp exited with code {proc.returncode}")
+        stderr = "".join(stderr_lines).strip()
+        detail = f"\n{stderr}" if stderr else ""
+        raise RuntimeError(f"yt-dlp exited with code {proc.returncode}{detail}")
 
     for ext in (".mp4", ".mkv", ".webm"):
         p = out_dir / f"video{ext}"

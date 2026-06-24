@@ -88,7 +88,7 @@ def find_backend() -> dict:
         return {"type": "openrouter"}
 
     raise RuntimeError(
-        "No AI backend found. Install Claude Code or set ANTHROPIC_API_KEY / OPENAI_API_KEY."
+        "No AI backend available. Configure an AI backend in Settings."
     )
 
 
@@ -125,13 +125,21 @@ def _run_with_claude_cli(
          "--tools", "Read", "--dangerously-skip-permissions"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         cwd=str(work_dir),
     )
     proc.stdin.write(prompt)
     proc.stdin.close()
+
+    stderr_lines: list[str] = []
+
+    def _drain_stderr():
+        for line in proc.stderr:
+            stderr_lines.append(line)
+    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
+    stderr_thread.start()
 
     full_content = []
     for chunk in proc.stdout:
@@ -145,10 +153,13 @@ def _run_with_claude_cli(
         on_chunk(chunk)
         full_content.append(chunk)
     proc.wait()
+    stderr_thread.join(timeout=2)
 
     if proc.returncode != 0 and (stop is None or not stop.is_set()):
+        stderr = "".join(stderr_lines).strip()
+        detail = f"\n{stderr}" if stderr else ""
         raise RuntimeError(
-            f"Notes generation failed: claude exited with exit code {proc.returncode}"
+            f"Notes generation failed (exit code {proc.returncode}){detail}"
         )
 
     content = "".join(full_content)

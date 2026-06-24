@@ -116,4 +116,16 @@ describe('useJobsStore', () => {
     })
     expect(result.current.filteredJobs('done').map(j => j.id)).toEqual(['b'])
   })
+
+  it('filteredJobs returns error jobs for error tab', () => {
+    const { result } = renderHook(() => useJobsStore())
+    act(() => {
+      result.current.setJobs([
+        makeJob({ id: 'a', state: 'running' }),
+        makeJob({ id: 'b', state: 'error' as any }),
+        makeJob({ id: 'c', state: 'paused' }),
+      ])
+    })
+    expect(result.current.filteredJobs('error' as any).map((j: Job) => j.id)).toEqual(['b'])
+  })
 })

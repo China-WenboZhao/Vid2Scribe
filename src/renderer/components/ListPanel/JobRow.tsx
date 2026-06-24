@@ -18,6 +18,7 @@ function statusText(job: Job): ReactNode {
     return <span style={{ color: 'var(--color-purple)', fontSize: 10 }}>⏳ {label}</span>
   }
   if (job.state === 'paused')       return <span style={{ color: 'var(--color-text-disabled)', fontSize: 10 }}>▶ Paused</span>
+  if (job.state === 'error')        return <span style={{ color: 'var(--color-danger)', fontSize: 10 }}>⚠ Error</span>
   if (job.state === 'needs_review') return <span style={{ color: 'var(--color-warning)', fontSize: 10 }}>✎ Review slides</span>
   if (job.state === 'done')         return <span style={{ color: 'var(--color-success)', fontSize: 10 }}>✓ Done</span>
   return null
@@ -27,8 +28,9 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
   const { selectedJobId, setSelectedJobId, setJobs } = useJobsStore()
   const { settings } = useSettingsStore()
   const isSelected = selectedJobId === job.id
-  const showPipeline = ['running', 'waiting', 'paused', 'needs_review'].includes(job.state)
+  const showPipeline = ['running', 'waiting', 'paused', 'error', 'needs_review'].includes(job.state)
   const [hovered, setHovered] = useState(false)
+  const [actionLoading, setActionLoading] = useState(false)
 
   const quickAction: { label: string; color?: string; action: () => Promise<void> } | null = (() => {
     if (job.state === 'running')
@@ -37,6 +39,8 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
       return { label: '⏸', action: () => window.vid2scribe.pauseJob(job.id) }
     if (job.state === 'paused')
       return { label: '▶', action: () => window.vid2scribe.resumeJob(job.id) }
+    if (job.state === 'error')
+      return { label: '↺', action: () => window.vid2scribe.resumeJob(job.id) }
     if (job.state === 'needs_review')
       return { label: 'Review →', color: 'var(--color-warning)', action: async () => setSelectedJobId(job.id) }
     if (job.state === 'done') {
@@ -59,9 +63,11 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
 
   const handleAction = async (e: MouseEvent) => {
     e.stopPropagation()
-    if (!quickAction) return
+    if (!quickAction || actionLoading) return
+    setActionLoading(true)
     await quickAction.action()
     window.vid2scribe.getJobs().then(setJobs)
+    setActionLoading(false)
   }
 
   return (
@@ -118,6 +124,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
       {quickAction && (hovered || bulkMode) && (
         <button
           onClick={handleAction}
+          disabled={actionLoading}
           style={{
             fontSize: 'var(--text-xs)',
             fontWeight: 'var(--weight-medium)',
@@ -128,6 +135,8 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
             border: 'none',
             flexShrink: 0,
             whiteSpace: 'nowrap',
+            cursor: actionLoading ? 'not-allowed' : 'pointer',
+            opacity: actionLoading ? 0.6 : 1,
           }}
         >
           {quickAction.label}

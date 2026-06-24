@@ -144,6 +144,7 @@ export function registerIpcHandlers(
   ipcMain.handle('jobs:resume', (_e, id: string) => {
     const job = getJob(db, id)
     if (!job) return
+    if (job.state !== 'paused' && job.state !== 'error') return
     const stage = job.currentStage as SlotStage | null
     if (!stage || !['download', 'extract', 'generate'].includes(stage)) return
 
@@ -457,8 +458,8 @@ export function forwardSidecarEvents(
       if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted)
     }
     updateJobState(db, event.jobId, {
-      state: 'paused',
-      errorMessage: event.message,
+      state: 'error',
+      errorMessage: event.message ?? null,
     })
   } else if (event.type === 'notes_chunk' && event.chunk !== undefined) {
     applyNotesChunk(event.jobId, event.chunk)
