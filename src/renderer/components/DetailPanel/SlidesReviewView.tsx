@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import type { Job } from '../../types'
 import { useJobsStore } from '../../store/jobs'
 import {
@@ -26,6 +26,47 @@ export function SlidesReviewView({ job }: Props) {
   const [adding, setAdding] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
+
+  // Draggable divider between video and slides list
+  const [slidesWidth, setSlidesWidth] = useState(() => {
+    const saved = localStorage.getItem('slidesListWidth')
+    return saved ? Number(saved) : 280
+  })
+  const dragging = useRef(false)
+  const startX = useRef(0)
+  const startWidth = useRef(280)
+  const latestWidth = useRef(slidesWidth)
+  latestWidth.current = slidesWidth
+
+  const onDividerMouseDown = useCallback((e: React.MouseEvent) => {
+    dragging.current = true
+    startX.current = e.clientX
+    startWidth.current = latestWidth.current
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+  }, [])
+
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (!dragging.current) return
+      const delta = startX.current - e.clientX
+      const newWidth = Math.min(600, Math.max(180, startWidth.current + delta))
+      setSlidesWidth(newWidth)
+    }
+    const onMouseUp = () => {
+      if (!dragging.current) return
+      dragging.current = false
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      localStorage.setItem('slidesListWidth', String(latestWidth.current))
+    }
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+    }
+  }, [])
 
   // Re-initialize slides if job changes
   useEffect(() => {
@@ -152,8 +193,14 @@ export function SlidesReviewView({ job }: Props) {
           </div>
         </div>
 
+        {/* Draggable divider */}
+        <div
+          className="slides-divider"
+          onMouseDown={onDividerMouseDown}
+        />
+
         {/* Slide list */}
-        <div className="slides-list-col">
+        <div className="slides-list-col" style={{ width: slidesWidth }}>
           <div className="slides-list-header">
             <span className="slides-list-header-label">
               {slides.length} Slides

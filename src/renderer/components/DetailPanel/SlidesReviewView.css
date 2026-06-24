@@ -131,12 +131,23 @@
   white-space: nowrap;
 }
 
+/* Draggable divider between video and slides list */
+.slides-divider {
+  width: 4px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: var(--color-surface);
+  transition: background 0.15s;
+}
+
+.slides-divider:hover {
+  background: var(--color-border-2);
+}
+
 /* Slide list column */
 .slides-list-col {
-  width: 280px;
   flex-shrink: 0;
   background: var(--color-surface);
-  border-left: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
