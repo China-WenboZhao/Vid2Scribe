@@ -238,11 +238,8 @@ def run_extract(
         if out_png.exists():
             keyframe_paths.append(out_png)
         else:
-            try:
-                extract_frame(video_path, t, out_png)
-                keyframe_paths.append(out_png)
-            except Exception:
-                pass
+            extract_frame(video_path, t, out_png)
+            keyframe_paths.append(out_png)
 
         on_progress(job_id, "extract", 0, f"emitted {i + 1}/{len(timestamps)} slides")
 
