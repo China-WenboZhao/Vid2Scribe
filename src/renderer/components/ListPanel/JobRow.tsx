@@ -108,13 +108,18 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
 
       {/* Info */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          onClick={e => { if (!job.url.startsWith('file://')) { e.stopPropagation(); window.vid2scribe.openExternal(job.url) } }}
-          style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: job.url.startsWith('file://') ? 'default' : 'pointer' }}
-          onMouseEnter={e => { if (!job.url.startsWith('file://')) e.currentTarget.style.textDecoration = 'underline' }}
-          onMouseLeave={e => (e.currentTarget.style.textDecoration = 'none')}
-        >
-          {job.title}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {job.url.startsWith('file://') && (
+            <span style={{ fontSize: 9, fontWeight: 'var(--weight-medium)', color: 'var(--color-text-disabled)', background: 'var(--color-surface-2)', borderRadius: 'var(--radius-sm)', padding: '1px 5px', flexShrink: 0 }}>Local</span>
+          )}
+          <div
+            onClick={e => { if (!job.url.startsWith('file://')) { e.stopPropagation(); window.vid2scribe.openExternal(job.url) } }}
+            style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: job.url.startsWith('file://') ? 'default' : 'pointer' }}
+            onMouseEnter={e => { if (!job.url.startsWith('file://')) e.currentTarget.style.textDecoration = 'underline' }}
+            onMouseLeave={e => (e.currentTarget.style.textDecoration = 'none')}
+          >
+            {job.title}
+          </div>
         </div>
         {showPipeline && <PipelineBar completedStages={job.completedStages} currentStage={job.currentStage} jobState={job.state} />}
         {(() => { const st = statusText(job); return st ? <div style={{ marginTop: 2 }}>{st}</div> : null })()}

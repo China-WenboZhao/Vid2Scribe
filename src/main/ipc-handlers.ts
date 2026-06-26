@@ -121,7 +121,7 @@ export function registerIpcHandlers(
     const filePath = result.filePaths[0]
     const ext = extname(filePath).toLowerCase()
     const titleFromFile = basename(filePath, ext)
-    const title = `${titleFromFile} (Local file)`
+    const title = titleFromFile
 
     const job = addJob(db, { url: `file://${filePath}`, title })
     const workDir = getWorkDir(job.id)
