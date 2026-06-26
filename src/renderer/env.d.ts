@@ -5,6 +5,7 @@ declare global {
     vid2scribe: {
       getJobs: () => Promise<Job[]>
       addJob: (url: string) => Promise<Job>
+      addLocalVideo: () => Promise<Job | null>
       deleteJob: (id: string) => Promise<void>
       pauseJob: (id: string) => Promise<void>
       resumeJob: (id: string) => Promise<void>

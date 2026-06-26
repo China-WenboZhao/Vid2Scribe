@@ -25,7 +25,7 @@ def test_run_download_calls_on_stage(work_dir):
     stages = []
     with patch("engine.pipeline.download.download_video") as mock_dl:
         mock_dl.return_value = _make_fake_video(work_dir)
-        with patch("engine.pipeline.download._extract_title", return_value="My Video"):
+        with patch("engine.pipeline.download._fetch_title", return_value="My Video"):
             run_download(
                 work_dir=work_dir,
                 url="https://example.com",
@@ -38,7 +38,7 @@ def test_run_download_calls_on_stage(work_dir):
 def test_run_download_writes_checkpoint(work_dir):
     with patch("engine.pipeline.download.download_video") as mock_dl:
         mock_dl.return_value = _make_fake_video(work_dir)
-        with patch("engine.pipeline.download._extract_title", return_value="Test"):
+        with patch("engine.pipeline.download._fetch_title", return_value="Test"):
             run_download(
                 work_dir=work_dir,
                 url="https://example.com",
@@ -107,7 +107,7 @@ def test_run_download_resumes_with_continue_flag(work_dir):
         return p
 
     with patch("engine.pipeline.download.download_video", side_effect=capturing_download), \
-         patch("engine.pipeline.download._extract_title", return_value=None):
+         patch("engine.pipeline.download._fetch_title", return_value=None):
         run_download(
             work_dir=work_dir,
             url="https://example.com",
@@ -163,7 +163,7 @@ def test_run_download_emits_title_event(work_dir):
     titles = []
     with patch("engine.pipeline.download.download_video") as mock_dl:
         mock_dl.return_value = _make_fake_video(work_dir)
-        with patch("engine.pipeline.download._extract_title", return_value="CS229 Lec 1"):
+        with patch("engine.pipeline.download._fetch_title", return_value="CS229 Lec 1"):
             run_download(
                 work_dir=work_dir,
                 url="https://example.com",

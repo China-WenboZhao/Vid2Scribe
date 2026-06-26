@@ -31,6 +31,22 @@ export function AddVideoModal({ onClose }: Props) {
     }
   }
 
+  const handleBrowseFile = async () => {
+    setLoading(true)
+    try {
+      const job = await window.vid2scribe.addLocalVideo()
+      if (job) {
+        const jobs = await window.vid2scribe.getJobs()
+        setJobs(jobs)
+        onClose()
+      }
+    } catch (err) {
+      setError('Failed to add local video file.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div style={{
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(4px)',
@@ -60,7 +76,12 @@ export function AddVideoModal({ onClose }: Props) {
             }}
           />
           {error && <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-danger)', marginBottom: 8 }}>{error}</div>}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
+            <button type="button" onClick={handleBrowseFile} disabled={loading}
+              style={{ padding: '8px 16px', borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-2)', color: 'var(--color-text-secondary)', border: 'none', cursor: 'pointer', fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)' }}>
+              Browse File…
+            </button>
+            <div style={{ flex: 1 }} />
             <button type="button" onClick={onClose}
               style={{ padding: '8px 16px', borderRadius: 'var(--radius-pill)', background: 'var(--color-surface-2)', color: 'var(--color-text-secondary)', border: 'none', cursor: 'pointer', fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)' }}>
               Cancel

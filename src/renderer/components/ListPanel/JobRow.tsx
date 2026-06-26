@@ -109,9 +109,9 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
       {/* Info */}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div
-          onClick={e => { e.stopPropagation(); window.vid2scribe.openExternal(job.url) }}
-          style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' }}
-          onMouseEnter={e => (e.currentTarget.style.textDecoration = 'underline')}
+          onClick={e => { if (!job.url.startsWith('file://')) { e.stopPropagation(); window.vid2scribe.openExternal(job.url) } }}
+          style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-medium)', color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: job.url.startsWith('file://') ? 'default' : 'pointer' }}
+          onMouseEnter={e => { if (!job.url.startsWith('file://')) e.currentTarget.style.textDecoration = 'underline' }}
           onMouseLeave={e => (e.currentTarget.style.textDecoration = 'none')}
         >
           {job.title}

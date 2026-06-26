@@ -1,7 +1,7 @@
 import { ipcMain, BrowserWindow, app, dialog, shell } from 'electron'
-import { mkdirSync, writeFileSync } from 'fs'
+import { mkdirSync, writeFileSync, symlinkSync, existsSync } from 'fs'
 import { execFileSync } from 'child_process'
-import { join } from 'path'
+import { join, extname, basename } from 'path'
 import Database from 'better-sqlite3'
 import {
   addJob, getAllJobs, getJob, updateJobState, updateTitle,
@@ -106,6 +106,42 @@ export function registerIpcHandlers(
       waitJobStage(db, job, 'download')
       // Fetch title eagerly for waiting jobs — DL won't start until a slot is free
       sidecar.send({ type: 'fetch_title', jobId: job.id, url, browserForCookies: readSettings(settingsPath).browserForCookies })
+    }
+    return getJob(db, job.id)
+  })
+
+  ipcMain.handle('jobs:addLocal', async () => {
+    const win = BrowserWindow.getFocusedWindow()
+    const result = await dialog.showOpenDialog(win!, {
+      properties: ['openFile'],
+      filters: [{ name: 'Video', extensions: ['mp4', 'mkv', 'webm', 'mov', 'avi'] }],
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+
+    const filePath = result.filePaths[0]
+    const ext = extname(filePath).toLowerCase()
+    const titleFromFile = basename(filePath, ext)
+    const title = `${titleFromFile} (Local file)`
+
+    const job = addJob(db, { url: `file://${filePath}`, title })
+    const workDir = getWorkDir(job.id)
+    mkdirSync(workDir, { recursive: true })
+
+    const linkName = `video${ext}`
+    symlinkSync(filePath, join(workDir, linkName))
+
+    updateJobState(db, job.id, {
+      state: 'running',
+      currentStage: 'extract',
+      completedStages: ['download'],
+    })
+
+    const fresh = getJob(db, job.id)!
+    const acquired = scheduler.acquire('extract', fresh)
+    if (acquired) {
+      sidecar.send(buildStartCommand(fresh, 'extract', readSettings(settingsPath)))
+    } else {
+      updateJobState(db, job.id, { state: 'waiting', currentStage: 'extract' })
     }
     return getJob(db, job.id)
   })

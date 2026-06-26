@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('vid2scribe', {
   // Job management
   getJobs: (): Promise<Job[]> => ipcRenderer.invoke('jobs:getAll'),
   addJob: (url: string): Promise<Job> => ipcRenderer.invoke('jobs:add', url),
+  addLocalVideo: (): Promise<Job | null> => ipcRenderer.invoke('jobs:addLocal'),
   deleteJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:delete', id),
   pauseJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:pause', id),
   resumeJob: (id: string): Promise<void> => ipcRenderer.invoke('jobs:resume', id),
