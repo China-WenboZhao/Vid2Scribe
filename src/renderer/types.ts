@@ -58,7 +58,7 @@ export interface SidecarCommand {
 
 export interface AppSettings {
   skipSlidesReview: boolean
-  preferredAiBackend: 'auto' | 'claude-cli' | 'anthropic' | 'openai' | 'openrouter'
+  preferredAiBackend: 'auto' | 'claude-cli' | 'codex-cli' | 'anthropic' | 'openai' | 'openrouter'
   apiKeys: {
     anthropic?: string
     openai?: string

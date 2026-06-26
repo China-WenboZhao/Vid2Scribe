@@ -330,6 +330,7 @@ export function registerIpcHandlers(
     if (settings.apiKeys.anthropic) keys['ANTHROPIC_API_KEY'] = settings.apiKeys.anthropic
     if (settings.apiKeys.openai) keys['OPENAI_API_KEY'] = settings.apiKeys.openai
     if (settings.apiKeys.openrouter) keys['OPENROUTER_API_KEY'] = settings.apiKeys.openrouter
+    keys['PREFERRED_AI_BACKEND'] = settings.preferredAiBackend
     sidecar.setApiKeys(keys)
     sidecar.setBrowserForCookies(settings.browserForCookies)
   })

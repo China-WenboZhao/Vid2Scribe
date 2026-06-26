@@ -11,6 +11,7 @@ interface Props {
 const BACKEND_OPTIONS: { value: AppSettings['preferredAiBackend']; label: string }[] = [
   { value: 'auto', label: 'Auto-detect' },
   { value: 'claude-cli', label: 'Claude Code CLI' },
+  { value: 'codex-cli', label: 'Codex CLI' },
   { value: 'anthropic', label: 'Anthropic API' },
   { value: 'openai', label: 'OpenAI API' },
   { value: 'openrouter', label: 'OpenRouter API' },

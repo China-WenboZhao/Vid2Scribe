@@ -84,6 +84,7 @@ app.whenReady().then(() => {
   if (initialSettings.apiKeys.anthropic) initialKeys['ANTHROPIC_API_KEY'] = initialSettings.apiKeys.anthropic
   if (initialSettings.apiKeys.openai) initialKeys['OPENAI_API_KEY'] = initialSettings.apiKeys.openai
   if (initialSettings.apiKeys.openrouter) initialKeys['OPENROUTER_API_KEY'] = initialSettings.apiKeys.openrouter
+  initialKeys['PREFERRED_AI_BACKEND'] = initialSettings.preferredAiBackend
 
   sidecar = new SidecarManager((event) => {
     if (win && !win.isDestroyed()) forwardSidecarEvents(win, db, event, sidecar, settingsPath, scheduler)

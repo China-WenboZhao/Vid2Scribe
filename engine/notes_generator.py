@@ -4,8 +4,8 @@ Finds an available AI backend and streams markdown notes from confirmed slide im
 
 Backend selection order (auto mode):
 1. CLAUDE_CLI_PATH env var or 'claude' on PATH → claude-cli
-2. ~/.toolbox/bin/claude → claude-cli
-3. ANTHROPIC_API_KEY set → anthropic (uses claude-cli with key in env for Plan 6)
+2. CODEX_CLI_PATH env var or 'codex' on PATH → codex-cli
+3. ANTHROPIC_API_KEY set → anthropic
 4. OPENAI_API_KEY set → openai
 5. OPENROUTER_API_KEY set → openrouter
 6. Raises RuntimeError if nothing found
@@ -15,6 +15,7 @@ PREFERRED_AI_BACKEND env var overrides auto-detection.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -58,23 +59,53 @@ def find_claude() -> str:
     raise RuntimeError("No claude CLI found. Install Claude Code or set CLAUDE_CLI_PATH.")
 
 
+def find_codex() -> str:
+    """Return the path to the codex CLI binary, or raise RuntimeError."""
+    env_path = os.environ.get("CODEX_CLI_PATH")
+    if env_path:
+        return env_path
+
+    on_path = shutil.which("codex")
+    if on_path:
+        return on_path
+
+    for cmd in [["zsh", "-ic", "which codex"], ["bash", "-lc", "which codex"]]:
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+            shell_path = result.stdout.strip()
+            if shell_path and Path(shell_path).exists():
+                return shell_path
+        except Exception:
+            pass
+
+    raise RuntimeError("No codex CLI found. Install Codex CLI or set CODEX_CLI_PATH.")
+
+
 def find_backend() -> dict:
     """Detect the best available AI backend.
 
     Returns a dict with at minimum {"type": str}.
-    Type is one of: "claude-cli", "anthropic", "openai", "openrouter".
+    Type is one of: "claude-cli", "codex-cli", "anthropic", "openai", "openrouter".
     """
     preferred = os.environ.get("PREFERRED_AI_BACKEND", "auto")
 
     if preferred == "claude-cli":
         return {"type": "claude-cli", "bin": find_claude()}
 
+    if preferred == "codex-cli":
+        return {"type": "codex-cli", "bin": find_codex()}
+
     if preferred in ("anthropic", "openai", "openrouter"):
         return {"type": preferred}
 
-    # Auto-detect: claude-cli first, then API keys
+    # Auto-detect: claude-cli first, then codex-cli, then API keys
     try:
         return {"type": "claude-cli", "bin": find_claude()}
+    except RuntimeError:
+        pass
+
+    try:
+        return {"type": "codex-cli", "bin": find_codex()}
     except RuntimeError:
         pass
 
@@ -109,20 +140,19 @@ def build_prompt(title: str, keyframes: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _run_with_claude_cli(
-    claude_bin: str,
+def _run_with_cli(
+    cmd: list[str],
     prompt: str,
     work_dir: Path,
     on_chunk: Callable[[str], None],
     stop: Optional[threading.Event] = None,
 ) -> str:
-    """Run generation via claude CLI and write notes.md. Returns notes path."""
+    """Run generation via a CLI that reads a prompt from stdin and streams text to stdout."""
     notes_file = work_dir / "notes.md"
     tmp_file = work_dir / "notes.md.tmp"
 
     proc = subprocess.Popen(
-        [claude_bin, "-p", "--output-format", "text",
-         "--tools", "Read", "--dangerously-skip-permissions"],
+        cmd,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -163,20 +193,17 @@ def _run_with_claude_cli(
         )
 
     content = "".join(full_content)
-    # Rewrite file:// image URIs to vid2scribe:// so the Electron renderer
-    # can load them via the custom protocol handler (file:// is blocked in renderer)
-    import re
-    def _to_vid2scribe(m):
-        path = m.group(1)
-        encoded = path.replace(' ', '%20')
-        return f'(vid2scribe://file/{encoded})'
-    content = re.sub(r'\(file://(/[^)]+)\)', _to_vid2scribe, content)
+    content = re.sub(
+        r'\(file://(/[^)]+)\)',
+        lambda m: f'(vid2scribe://file/{m.group(1).replace(" ", "%20")})',
+        content,
+    )
     tmp_file.write_text(content, encoding="utf-8")
     os.replace(tmp_file, notes_file)
     return str(notes_file)
 
 
-def _run_with_openai_api(
+def _run_with_chat_api(
     prompt: str,
     work_dir: Path,
     on_chunk: Callable[[str], None],
@@ -185,7 +212,7 @@ def _run_with_openai_api(
     api_key_env: str = "OPENAI_API_KEY",
     stop: Optional[threading.Event] = None,
 ) -> str:
-    """Run generation via OpenAI-compatible API. Requires the openai SDK."""
+    """Run generation via an OpenAI-compatible chat completions API."""
     import openai
 
     notes_file = work_dir / "notes.md"
@@ -232,9 +259,16 @@ def generate_notes(
     btype = backend["type"]
 
     if btype == "claude-cli":
-        return _run_with_claude_cli(backend["bin"], prompt, work_dir, on_chunk, stop=stop)
+        cmd = [backend["bin"], "-p", "--output-format", "text",
+               "--tools", "Read", "--dangerously-skip-permissions"]
+        return _run_with_cli(cmd, prompt, work_dir, on_chunk, stop=stop)
+    elif btype == "codex-cli":
+        cmd = [backend["bin"], "exec",
+               "--sandbox", "read-only",
+               "--dangerously-bypass-approvals-and-sandbox"]
+        return _run_with_cli(cmd, prompt, work_dir, on_chunk, stop=stop)
     elif btype == "anthropic":
-        return _run_with_openai_api(
+        return _run_with_chat_api(
             prompt, work_dir, on_chunk,
             model="claude-opus-4-5-20251001",
             base_url="https://api.anthropic.com",
@@ -242,9 +276,9 @@ def generate_notes(
             stop=stop,
         )
     elif btype == "openai":
-        return _run_with_openai_api(prompt, work_dir, on_chunk, model="gpt-4o", stop=stop)
+        return _run_with_chat_api(prompt, work_dir, on_chunk, model="gpt-4o", stop=stop)
     elif btype == "openrouter":
-        return _run_with_openai_api(
+        return _run_with_chat_api(
             prompt, work_dir, on_chunk,
             model="openai/gpt-4o",
             base_url="https://openrouter.ai/api",
