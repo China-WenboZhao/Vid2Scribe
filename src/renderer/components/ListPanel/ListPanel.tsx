@@ -61,8 +61,10 @@ export function ListPanel({ width }: { width?: number }) {
         {bulkMode && (
           <BulkBar
             selected={selectedJobs}
+            totalVisible={visible.length}
             onDelete={handleDelete}
             onExport={handleExport}
+            onSelectAll={() => setCheckedIds(new Set(visible.map(j => j.id)))}
             onClear={() => setCheckedIds(new Set())}
           />
         )}

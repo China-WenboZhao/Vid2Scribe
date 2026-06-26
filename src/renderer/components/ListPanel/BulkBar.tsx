@@ -2,12 +2,14 @@ import type { Job } from '../../types'
 
 interface Props {
   selected: Job[]
+  totalVisible: number
   onDelete: () => void
   onExport: () => void
+  onSelectAll: () => void
   onClear: () => void
 }
 
-export function BulkBar({ selected, onDelete, onExport, onClear }: Props) {
+export function BulkBar({ selected, totalVisible, onDelete, onExport, onSelectAll, onClear }: Props) {
   const hasFinished = selected.every(j => j.state === 'done')
 
   return (
@@ -20,6 +22,12 @@ export function BulkBar({ selected, onDelete, onExport, onClear }: Props) {
       gap: 8,
       flexShrink: 0,
     }}>
+      <div
+        onClick={selected.length < totalVisible ? onSelectAll : onClear}
+        style={{ width: 14, height: 14, borderRadius: 3, border: '1.5px solid white', background: selected.length >= totalVisible ? 'white' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+      >
+        {selected.length >= totalVisible && <span style={{ fontSize: 9, color: 'var(--color-accent)', fontWeight: 'bold' }}>✓</span>}
+      </div>
       <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-semibold)', color: 'white' }}>
         {selected.length} selected
       </span>
