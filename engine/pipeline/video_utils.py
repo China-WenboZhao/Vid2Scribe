@@ -120,6 +120,17 @@ def _find_yt_dlp() -> str:
     )
 
 
+def find_video_file(work_dir: Path) -> Path | None:
+    """Find a video file in work_dir (video.mp4 preferred, then any video)."""
+    for ext in (".mp4", ".mkv", ".webm", ".mov", ".avi", ".flv"):
+        p = work_dir / f"video{ext}"
+        if p.exists():
+            return p
+    matches = [p for p in work_dir.glob("video.*")
+               if p.suffix not in (".part", ".json", ".srt", ".vtt")]
+    return matches[0] if matches else None
+
+
 def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
     """Download a video from `url` into `out_dir` via yt-dlp.
 
@@ -173,11 +184,7 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
         detail = f"\n{stderr}" if stderr else ""
         raise RuntimeError(f"yt-dlp exited with code {proc.returncode}{detail}")
 
-    for ext in (".mp4", ".mkv", ".webm"):
-        p = out_dir / f"video{ext}"
-        if p.exists():
-            return p
-    matches = [p for p in out_dir.glob("video.*") if not p.suffix == ".part"]
-    if not matches:
+    found = find_video_file(out_dir)
+    if not found:
         raise RuntimeError(f"yt-dlp finished but no file at {out_dir}")
-    return matches[0]
+    return found

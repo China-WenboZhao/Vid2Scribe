@@ -1,8 +1,9 @@
-"""Transcribe stage: download subtitles via yt-dlp.
+"""Transcribe stage: download subtitles via yt-dlp, with mlx-whisper fallback.
 
 Tries to fetch existing subtitles (manual or auto-generated) from the video
-source. If the transcript file already exists on disk, skips the download.
-On pause/resume, simply re-runs from scratch (yt-dlp subtitle fetch is fast).
+source. If no subtitles are available (or the video is a local file), falls
+back to local speech-to-text via mlx-whisper (Apple Silicon GPU-accelerated).
+If the transcript file already exists on disk, skips everything.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .stop_queue import StopQueue
-from .video_utils import _find_yt_dlp, _yt_dlp_browser_flags
+from .video_utils import _find_yt_dlp, _yt_dlp_browser_flags, find_video_file
 
 TRANSCRIPT_FILENAME = "transcript.json"
 
@@ -118,66 +119,88 @@ def run_transcribe(
 
     on_stage(job_id, "transcribe")
 
-    # Skip for local files — yt-dlp can't fetch subs for file:// URLs
-    if url.startswith("file://"):
-        on_progress(job_id, "transcribe", 100, "local file, no subtitles available")
-        return None
+    # Try yt-dlp subtitles first (skip for local files)
+    segments = None
+    source = "yt-dlp"
+    language = "unknown"
 
-    on_progress(job_id, "transcribe", 0, "fetching subtitles...")
+    if not url.startswith("file://"):
+        on_progress(job_id, "transcribe", 0, "fetching subtitles...")
 
-    yt_dlp_bin = _find_yt_dlp()
-    out_template = str(work_dir / "video")
+        yt_dlp_bin = _find_yt_dlp()
+        out_template = str(work_dir / "video")
 
-    cmd = [
-        yt_dlp_bin,
-        "--no-playlist",
-        "--skip-download",
-        "--write-subs",
-        "--write-auto-subs",
-        "--sub-format", "srt",
-        "--sub-langs", "en,en-orig,zh-CN,ai-zh,zh",
-        "-o", out_template,
-    ]
-    cmd += _yt_dlp_browser_flags()
-    cmd.append(url)
+        cmd = [
+            yt_dlp_bin,
+            "--no-playlist",
+            "--skip-download",
+            "--write-subs",
+            "--write-auto-subs",
+            "--sub-format", "srt",
+            "--sub-langs", "en,en-orig,zh-CN,ai-zh,zh",
+            "-o", out_template,
+        ]
+        cmd += _yt_dlp_browser_flags()
+        cmd.append(url)
 
-    if StopQueue.is_stop(stop):
-        raise StopIteration("stopped during transcribe")
+        if StopQueue.is_stop(stop):
+            raise StopIteration("stopped during transcribe")
 
-    try:
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=60,
-        )
-    except subprocess.TimeoutExpired:
-        on_progress(job_id, "transcribe", 100, "subtitle fetch timed out")
-        return None
+        try:
+            subprocess.run(
+                cmd, capture_output=True, text=True, timeout=60,
+            )
+        except subprocess.TimeoutExpired:
+            pass
 
-    if StopQueue.is_stop(stop):
-        raise StopIteration("stopped during transcribe")
+        if StopQueue.is_stop(stop):
+            raise StopIteration("stopped during transcribe")
 
-    # Find the downloaded subtitle file
-    sub_file = _find_subtitle_file(work_dir)
-    if not sub_file:
-        on_progress(job_id, "transcribe", 100, "no subtitles available")
-        return None
+        sub_file = _find_subtitle_file(work_dir)
+        if sub_file:
+            on_progress(job_id, "transcribe", 50, "parsing subtitles...")
+            content = sub_file.read_text(encoding="utf-8", errors="replace")
+            if sub_file.suffix == ".vtt":
+                segments = _parse_vtt(content)
+            else:
+                segments = _parse_srt(content)
+            language = _detect_language(sub_file.name)
 
-    on_progress(job_id, "transcribe", 50, "parsing subtitles...")
+    # Fallback: mlx-whisper local speech-to-text
+    if not segments:
+        if StopQueue.is_stop(stop):
+            raise StopIteration("stopped during transcribe")
 
-    # Parse the subtitle file
-    content = sub_file.read_text(encoding="utf-8", errors="replace")
-    if sub_file.suffix == ".vtt":
-        segments = _parse_vtt(content)
-    else:
-        segments = _parse_srt(content)
+        on_progress(job_id, "transcribe", 10, "no subtitles found, trying whisper...")
+
+        video_path = find_video_file(work_dir)
+        if not video_path:
+            raise RuntimeError("No video file found for speech-to-text transcription")
+
+        on_progress(job_id, "transcribe", 20, "extracting audio...")
+        audio_path = _extract_audio(video_path, work_dir)
+        if not audio_path:
+            raise RuntimeError("Failed to extract audio from video for transcription")
+
+        if StopQueue.is_stop(stop):
+            raise StopIteration("stopped during transcribe")
+
+        segments = _transcribe_with_whisper(audio_path, on_progress, job_id)
+        if not segments:
+            raise RuntimeError(
+                "Speech-to-text transcription failed (mlx-whisper returned no segments)"
+            )
+        source = "mlx-whisper"
+        language = "en"
 
     if not segments:
-        on_progress(job_id, "transcribe", 100, "subtitle file empty")
+        on_progress(job_id, "transcribe", 100, "no transcript available")
         return None
 
     # Write structured transcript
     transcript_data = {
-        "source": "yt-dlp",
-        "language": _detect_language(sub_file.name),
+        "source": source,
+        "language": language,
         "segments": segments,
     }
     transcript_path.write_text(
@@ -197,3 +220,60 @@ def _detect_language(filename: str) -> str:
         if len(lang) <= 6:
             return lang
     return "unknown"
+
+
+
+def _extract_audio(video_path: Path, work_dir: Path) -> Optional[Path]:
+    """Extract audio from video to WAV using ffmpeg."""
+    audio_path = work_dir / "audio.wav"
+    if audio_path.exists():
+        return audio_path
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-loglevel", "error",
+                "-i", str(video_path),
+                "-vn", "-acodec", "pcm_s16le",
+                "-ar", "16000", "-ac", "1",
+                str(audio_path),
+            ],
+            capture_output=True, text=True, timeout=120,
+            check=True,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
+        return None
+    return audio_path if audio_path.exists() else None
+
+
+def _transcribe_with_whisper(
+    audio_path: Path,
+    on_progress: Callable[[str, str, int, str], None],
+    job_id: str,
+) -> Optional[list[dict]]:
+    """Transcribe audio using mlx-whisper (base model, Apple Silicon GPU)."""
+    try:
+        import mlx_whisper
+    except ImportError:
+        return None
+
+    on_progress(job_id, "transcribe", 30, "running speech-to-text (mlx-whisper)...")
+
+    result = mlx_whisper.transcribe(
+        str(audio_path),
+        path_or_hf_repo="mlx-community/whisper-base-mlx",
+    )
+
+    raw_segments = result.get("segments", [])
+    if not raw_segments:
+        return None
+
+    segments = []
+    for seg in raw_segments:
+        text = seg.get("text", "").strip()
+        if text:
+            segments.append({
+                "start": seg["start"],
+                "end": seg["end"],
+                "text": text,
+            })
+    return segments if segments else None
