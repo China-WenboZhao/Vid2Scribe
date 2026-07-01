@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from engine.pipeline.download import run_download
 from engine.pipeline.preprocess import run_preprocess
 from engine.pipeline.extract import run_extract, cleanup_work_dir
+from engine.pipeline.transcribe import run_transcribe
 from engine.pipeline.checkpoint import load_checkpoint
 from engine.pipeline.stop_queue import StopQueue
 from engine.notes_generator import generate_notes
@@ -142,6 +143,23 @@ def handle_start(
                     cp = load_checkpoint(work_path, job_id=job_id, url="")
                     extracted_keyframes: list[str] = cp.extract.get("keyframes", [])
                     emit({"type": "done", "jobId": job_id, "keyframes": extracted_keyframes})
+
+            elif stage == "transcribe":
+                if browser_for_cookies:
+                    os.environ["YT_DLP_COOKIES_BROWSER"] = browser_for_cookies
+                transcript_path = run_transcribe(
+                    work_dir=work_path,
+                    url=url,
+                    job_id=job_id,
+                    on_stage=on_stage,
+                    on_progress=on_progress,
+                    stop=stop,
+                )
+                if not stop_event.is_set():
+                    emit({
+                        "type": "done", "jobId": job_id,
+                        "transcriptPath": str(transcript_path) if transcript_path else None,
+                    })
 
             elif stage == "generate":
                 def on_chunk(chunk: str) -> None:

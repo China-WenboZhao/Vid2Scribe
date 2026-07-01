@@ -8,7 +8,6 @@ from engine.pipeline.checkpoint import (
     PipelineCheckpoint,
     load_checkpoint,
     save_checkpoint,
-    update_download,
     update_preprocess_progress,
     update_extract_progress,
     mark_stage_done,
@@ -24,24 +23,14 @@ def test_load_returns_fresh_when_missing(work_dir):
     cp = load_checkpoint(work_dir, job_id="j1", url="https://a.com")
     assert cp.job_id == "j1"
     assert cp.stage == "download"
-    assert cp.download["done"] is False
 
 
 def test_save_and_load_roundtrip(work_dir):
     cp = load_checkpoint(work_dir, job_id="j1", url="https://a.com")
-    cp.download["title"] = "My Video"
+    cp.preprocess["total_frames"] = 500
     save_checkpoint(work_dir, cp)
     loaded = load_checkpoint(work_dir, job_id="j1", url="https://a.com")
-    assert loaded.download["title"] == "My Video"
-
-
-def test_update_download_marks_done(work_dir):
-    cp = load_checkpoint(work_dir, job_id="j1", url="https://a.com")
-    update_download(work_dir, cp, video_path="/tmp/video.mp4", title="My Video")
-    loaded = load_checkpoint(work_dir, job_id="j1", url="https://a.com")
-    assert loaded.download["done"] is True
-    assert loaded.download["video_path"] == "/tmp/video.mp4"
-    assert loaded.stage == "preprocess"
+    assert loaded.preprocess["total_frames"] == 500
 
 
 def test_update_preprocess_progress(work_dir):
@@ -57,10 +46,10 @@ def test_update_preprocess_progress(work_dir):
 
 def test_mark_stage_done_advances(work_dir):
     cp = load_checkpoint(work_dir, job_id="j1", url="https://a.com")
-    mark_stage_done(work_dir, cp, "download", next_stage="preprocess")
+    mark_stage_done(work_dir, cp, "extract", next_stage="done")
     loaded = load_checkpoint(work_dir, job_id="j1", url="https://a.com")
-    assert loaded.download["done"] is True
-    assert loaded.stage == "preprocess"
+    assert loaded.extract["done"] is True
+    assert loaded.stage == "done"
 
 
 def test_update_extract_progress(work_dir):

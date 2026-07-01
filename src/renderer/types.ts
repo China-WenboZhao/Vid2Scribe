@@ -10,6 +10,7 @@ export type Stage =
   | 'download'
   | 'extract'
   | 'review'
+  | 'transcribe'
   | 'generate'
 
 export interface Job {
@@ -36,8 +37,9 @@ export interface SidecarEvent {
   stage?: Stage
   message?: string
   title?: string
-  keyframes?: string[]  // populated on EXT done
-  notesPath?: string    // populated on GEN done
+  keyframes?: string[]       // populated on EXT done
+  transcriptPath?: string | null  // populated on TRANSCRIBE done
+  notesPath?: string         // populated on GEN done
   chunk?: string
   pct?: number
   detail?: string
@@ -47,7 +49,7 @@ export interface SidecarEvent {
 export interface SidecarCommand {
   type: 'start' | 'pause' | 'delete' | 'fetch_title'
   jobId: string
-  stage?: 'download' | 'extract' | 'generate'
+  stage?: 'download' | 'extract' | 'transcribe' | 'generate'
   workDir?: string
   url?: string         // download only
   videoPath?: string   // extract only — passed explicitly, not read from checkpoint

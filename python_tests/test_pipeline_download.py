@@ -5,7 +5,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from engine.pipeline.checkpoint import PipelineCheckpoint, load_checkpoint, save_checkpoint
 from engine.pipeline.stop_queue import StopQueue
 from engine.pipeline.download import run_download
 
@@ -35,41 +34,8 @@ def test_run_download_calls_on_stage(work_dir):
     assert "download" in stages
 
 
-def test_run_download_writes_checkpoint(work_dir):
-    with patch("engine.pipeline.download.download_video") as mock_dl:
-        mock_dl.return_value = _make_fake_video(work_dir)
-        with patch("engine.pipeline.download._fetch_title", return_value="Test"):
-            run_download(
-                work_dir=work_dir,
-                url="https://example.com",
-                on_stage=lambda jid, s: None,
-                job_id="j1",
-            )
-    cp = load_checkpoint(work_dir, job_id="j1", url="https://example.com")
-    assert cp.download["done"] is True
-    assert cp.stage == "preprocess"
-
-
-def test_run_download_skips_if_already_done(work_dir):
-    cp = PipelineCheckpoint(job_id="j1", url="https://example.com")
-    cp.download["done"] = True
-    cp.download["video_path"] = str(work_dir / "video.mp4")
-    cp.stage = "preprocess"
-    _make_fake_video(work_dir)
-    save_checkpoint(work_dir, cp)
-
-    with patch("engine.pipeline.download.download_video") as mock_dl:
-        run_download(
-            work_dir=work_dir,
-            url="https://example.com",
-            on_stage=lambda jid, s: None,
-            job_id="j1",
-        )
-    mock_dl.assert_not_called()
-
-
 def test_run_download_stops_mid_download(work_dir):
-    """Pausing mid-download raises StopIteration and leaves checkpoint not done."""
+    """Pausing mid-download raises StopIteration."""
     stop = StopQueue()
 
     def slow_download(url, out_dir, *, stop=None):
@@ -86,10 +52,6 @@ def test_run_download_stops_mid_download(work_dir):
                 job_id="j1",
                 stop=stop,
             )
-
-    # Checkpoint must NOT be marked done — resume must re-download.
-    cp = load_checkpoint(work_dir, job_id="j1", url="https://example.com")
-    assert cp.download["done"] is False
 
 
 def test_run_download_resumes_with_continue_flag(work_dir):

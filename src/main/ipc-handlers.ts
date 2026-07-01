@@ -15,7 +15,7 @@ import { applyNotesDone, applyNotesChunk } from './notes'
 import { readNotes, saveNotes, exportMarkdown } from './export'
 import { ResourceScheduler } from './resource-scheduler'
 
-type SlotStage = 'download' | 'extract' | 'generate'
+type SlotStage = 'download' | 'extract' | 'transcribe' | 'generate'
 
 function getWorkDir(jobId: string): string {
   return join(app.getPath('userData'), 'jobs', jobId)
@@ -34,6 +34,8 @@ function buildStartCommand(job: Job, stage: SlotStage, settings: AppSettings): S
       const videoPath = getVideoPath(workDir) ?? ''
       return { type: 'start', jobId: job.id, stage: 'extract', workDir, videoPath }
     }
+    case 'transcribe':
+      return { type: 'start', jobId: job.id, stage: 'transcribe', workDir, url: job.url, browserForCookies: settings.browserForCookies }
     case 'generate':
       return {
         type: 'start', jobId: job.id, stage: 'generate', workDir,
@@ -150,9 +152,9 @@ export function registerIpcHandlers(
     const job = getJob(db, id)
     if (job) {
       const stage = job.currentStage as SlotStage | null
-      if (job.state === 'waiting' && stage && ['download', 'extract', 'generate'].includes(stage)) {
+      if (job.state === 'waiting' && stage && ['download', 'extract', 'transcribe', 'generate'].includes(stage)) {
         scheduler.removeWaiting(id)
-      } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
+      } else if (job.state === 'running' && stage && ['download', 'extract', 'transcribe', 'generate'].includes(stage)) {
         const promoted = scheduler.removeActive(stage as SlotStage)
         if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted, settingsPath)
       }
@@ -166,10 +168,10 @@ export function registerIpcHandlers(
     if (!job) return
     const stage = job.currentStage as SlotStage | null
 
-    if (job.state === 'waiting' && stage && ['download', 'extract', 'generate'].includes(stage)) {
+    if (job.state === 'waiting' && stage && ['download', 'extract', 'transcribe', 'generate'].includes(stage)) {
       // Job was queued — remove from waiting queue, no slot to release
       scheduler.removeWaiting(id)
-    } else if (job.state === 'running' && stage && ['download', 'extract', 'generate'].includes(stage)) {
+    } else if (job.state === 'running' && stage && ['download', 'extract', 'transcribe', 'generate'].includes(stage)) {
       // Job was running — release slot and promote next waiter
       const promoted = scheduler.removeActive(stage as SlotStage)
       if (promoted) promoteWaiter(db, sidecar, stage as SlotStage, promoted, settingsPath)
@@ -184,7 +186,7 @@ export function registerIpcHandlers(
     if (!job) return
     if (job.state !== 'paused' && job.state !== 'error') return
     const stage = job.currentStage as SlotStage | null
-    if (!stage || !['download', 'extract', 'generate'].includes(stage)) return
+    if (!stage || !['download', 'extract', 'transcribe', 'generate'].includes(stage)) return
 
     const acquired = scheduler.acquire(stage as SlotStage, job)
     if (acquired) {
@@ -389,8 +391,8 @@ export function forwardSidecarEvents(
   scheduler: ResourceScheduler,
 ): void {
   // Re-export Stage type for local use
-  type Stage = 'download' | 'extract' | 'review' | 'generate'
-  const PIPELINE_ORDER: Stage[] = ['download', 'extract', 'review', 'generate']
+  type Stage = 'download' | 'extract' | 'review' | 'transcribe' | 'generate'
+  const PIPELINE_ORDER: Stage[] = ['download', 'extract', 'review', 'transcribe', 'generate']
 
   if (event.type === 'stage_start' && event.stage) {
     const job = getJob(db, event.jobId)
@@ -444,24 +446,19 @@ export function forwardSidecarEvents(
         const freshJob = getJob(db, event.jobId)
         if (!freshJob) return
         const jobForScheduler = { ...freshJob, keyframes }
-        const acquired = scheduler.acquire('generate', jobForScheduler)
+        const acquired = scheduler.acquire('transcribe', jobForScheduler)
         if (acquired) {
           updateJobState(db, event.jobId, {
             state: 'running',
-            currentStage: 'generate',
+            currentStage: 'transcribe',
             completedStages: completedWithReview,
             keyframes,
           })
-          sidecar.send({
-            type: 'start', jobId: event.jobId, stage: 'generate',
-            workDir: getWorkDir(event.jobId),
-            title: job.title,
-            keyframes,
-          })
+          sidecar.send(buildStartCommand({ ...freshJob, keyframes }, 'transcribe', settings))
         } else {
           updateJobState(db, event.jobId, {
             state: 'waiting',
-            currentStage: 'generate',
+            currentStage: 'transcribe',
             completedStages: completedWithReview,
             keyframes,
           })
@@ -479,6 +476,29 @@ export function forwardSidecarEvents(
       const promotedExt = scheduler.release('extract')
       if (promotedExt) promoteWaiter(db, sidecar, 'extract', promotedExt, settingsPath)
 
+    } else if (job.currentStage === 'transcribe') {
+      // Transcribe complete — transition to generate
+      const freshJob = getJob(db, event.jobId)
+      if (!freshJob) return
+      const acquired = scheduler.acquire('generate', freshJob)
+      if (acquired) {
+        updateJobState(db, event.jobId, {
+          state: 'running',
+          currentStage: 'generate',
+          completedStages: completedWithCurrent,
+        })
+        sidecar.send(buildStartCommand(freshJob, 'generate', readSettings(settingsPath)))
+      } else {
+        updateJobState(db, event.jobId, {
+          state: 'waiting',
+          currentStage: 'generate',
+          completedStages: completedWithCurrent,
+        })
+      }
+
+      const promotedTrs = scheduler.release('transcribe')
+      if (promotedTrs) promoteWaiter(db, sidecar, 'transcribe', promotedTrs, settingsPath)
+
     } else if (job.currentStage === 'generate') {
       // Generate complete — release slot after updating this job's state
       if (event.notesPath) {
@@ -493,7 +513,7 @@ export function forwardSidecarEvents(
 
   } else if (event.type === 'error') {
     const job = getJob(db, event.jobId)
-    if (job?.currentStage && ['download', 'extract', 'generate'].includes(job.currentStage)) {
+    if (job?.currentStage && ['download', 'extract', 'transcribe', 'generate'].includes(job.currentStage)) {
       const promoted = scheduler.release(job.currentStage as SlotStage)
       if (promoted) promoteWaiter(db, sidecar, job.currentStage as SlotStage, promoted, settingsPath)
     }

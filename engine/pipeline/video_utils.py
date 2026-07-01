@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import subprocess as _sp
+import sys
 import tempfile
 from pathlib import Path
 
@@ -106,15 +107,13 @@ def _yt_dlp_browser_flags() -> list[str]:
 
 
 def _find_yt_dlp() -> str:
-    """Find yt-dlp binary: PATH first, then sibling to current Python interpreter."""
-    found = shutil.which("yt-dlp")
-    if found:
-        return found
-    # Try sibling bin/ of the running Python (covers venv installs)
-    import sys
+    """Find yt-dlp binary: venv sibling first, then PATH."""
     sibling = Path(sys.executable).parent / "yt-dlp"
     if sibling.exists():
         return str(sibling)
+    found = shutil.which("yt-dlp")
+    if found:
+        return found
     raise RuntimeError(
         "yt-dlp not found. Install it with: pip install yt-dlp  "
         "or brew install yt-dlp"

@@ -1,6 +1,6 @@
 import type { Job } from '../renderer/types'
 
-export type SlotStage = 'download' | 'extract' | 'generate'
+export type SlotStage = 'download' | 'extract' | 'transcribe' | 'generate'
 
 interface StageConfig {
   limit: number
@@ -25,9 +25,10 @@ export class ResourceScheduler {
 
   constructor(cpuCores: number) {
     this.stages = {
-      download: { limit: 4, active: 0, queue: [] },
-      extract:  { limit: Math.max(1, Math.floor(cpuCores / 2)), active: 0, queue: [] },
-      generate: { limit: 2, active: 0, queue: [] },
+      download:   { limit: 4, active: 0, queue: [] },
+      extract:    { limit: Math.max(1, Math.floor(cpuCores / 2)), active: 0, queue: [] },
+      transcribe: { limit: 4, active: 0, queue: [] },
+      generate:   { limit: 2, active: 0, queue: [] },
     }
   }
 

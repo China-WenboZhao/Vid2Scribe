@@ -1,8 +1,8 @@
 import type { Stage, JobState } from '../../types'
 
-const STAGES: Stage[] = ['download', 'extract', 'review', 'generate']
+const STAGES: Stage[] = ['download', 'extract', 'review', 'transcribe', 'generate']
 const LABELS: Record<Stage, string> = {
-  download: 'DL', extract: 'EXT', review: 'REV', generate: 'GEN',
+  download: 'DL', extract: 'EXT', review: 'REV', transcribe: 'TRS', generate: 'GEN',
 }
 
 interface Props {

@@ -38,27 +38,26 @@ export function confirmSlides(
     keyframes,
   }
 
-  const acquired = scheduler.acquire('generate', jobForScheduler)
+  const acquired = scheduler.acquire('transcribe', jobForScheduler)
   if (acquired) {
     updateJobState(db, jobId, {
       state: 'running',
       keyframes,
-      currentStage: 'generate',
+      currentStage: 'transcribe',
       completedStages,
     })
     sidecar.send({
       type: 'start',
       jobId,
-      stage: 'generate',
+      stage: 'transcribe',
       workDir,
-      title: job?.title ?? '',
-      keyframes,
+      url: job?.url ?? '',
     })
   } else {
     updateJobState(db, jobId, {
       state: 'waiting',
       keyframes,
-      currentStage: 'generate',
+      currentStage: 'transcribe',
       completedStages,
     })
   }

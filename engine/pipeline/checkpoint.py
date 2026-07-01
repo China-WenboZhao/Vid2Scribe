@@ -19,11 +19,6 @@ class PipelineCheckpoint:
     job_id: str
     url: str
     stage: str = "download"
-    download: dict[str, Any] = field(default_factory=lambda: {
-        "done": False,
-        "video_path": None,
-        "title": None,
-    })
     preprocess: dict[str, Any] = field(default_factory=lambda: {
         "done": False,
         "sampling_done": False,
@@ -55,7 +50,6 @@ def load_checkpoint(work_dir: Path, *, job_id: str, url: str) -> PipelineCheckpo
         data = json.loads(path.read_text(encoding="utf-8"))
         cp = PipelineCheckpoint(job_id=data["job_id"], url=data["url"])
         cp.stage = data.get("stage", "download")
-        cp.download = {**cp.download, **data.get("download", {})}
         cp.preprocess = {**cp.preprocess, **data.get("preprocess", {})}
         cp.extract = {**cp.extract, **data.get("extract", {})}
         return cp
@@ -70,16 +64,6 @@ def save_checkpoint(work_dir: Path, cp: PipelineCheckpoint) -> None:
     tmp.write_text(json.dumps(asdict(cp), indent=2), encoding="utf-8")
     os.replace(tmp, path)
 
-
-def update_download(
-    work_dir: Path, cp: PipelineCheckpoint,
-    *, video_path: str, title: Optional[str],
-) -> None:
-    cp.download["done"] = True
-    cp.download["video_path"] = video_path
-    cp.download["title"] = title
-    cp.stage = "preprocess"
-    save_checkpoint(work_dir, cp)
 
 
 def update_preprocess_sampling_done(

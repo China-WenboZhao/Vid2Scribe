@@ -1,4 +1,4 @@
-"""Download stage: yt-dlp fetch with checkpoint and title extraction."""
+"""Download stage: yt-dlp fetch with title extraction."""
 from __future__ import annotations
 
 import os
@@ -6,7 +6,6 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Optional
 
-from .checkpoint import PipelineCheckpoint, load_checkpoint, update_download
 from .stop_queue import StopQueue
 from .video_utils import _find_yt_dlp, _yt_dlp_browser_flags, download_video
 
@@ -53,19 +52,9 @@ def run_download(
 ) -> Path:
     """Download the video. Returns the path to the video file.
 
-    Skips the download if the checkpoint shows it's already done and the
-    video file exists on disk.
+    yt-dlp handles partial resume via .part files natively.
     """
     work_dir.mkdir(parents=True, exist_ok=True)
-    cp = load_checkpoint(work_dir, job_id=job_id, url=url)
-
-    # Resume: skip if already done and file exists
-    if cp.download["done"] and cp.download["video_path"]:
-        existing = Path(cp.download["video_path"])
-        if existing.exists():
-            if on_title and cp.download["title"]:
-                on_title(job_id, cp.download["title"])
-            return existing
 
     if StopQueue.is_stop(stop):
         raise StopIteration("stopped before download")
@@ -77,6 +66,4 @@ def run_download(
         on_title(job_id, title)
 
     video_path = download_video(url, work_dir, stop=stop)
-
-    update_download(work_dir, cp, video_path=str(video_path), title=title)
     return video_path
