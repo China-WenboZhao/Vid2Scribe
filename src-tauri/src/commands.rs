@@ -250,7 +250,6 @@ pub async fn confirm_slides(
     job.current_stage = Some("transcribe".to_string());
     job.completed_stages.push("review".to_string());
     job.updated_at = db::now_ms();
-    state.db.update_job(&job);
 
     let acquired = {
         let mut sched = state.scheduler.lock().await;
@@ -258,11 +257,12 @@ pub async fn confirm_slides(
     };
 
     if acquired {
+        job.state = "running".to_string();
+        state.db.update_job(&job);
         send_start_command(&state, &app, &job, "transcribe").await;
     } else {
-        let mut waiting = job.clone();
-        waiting.state = "waiting".to_string();
-        state.db.update_job(&waiting);
+        job.state = "waiting".to_string();
+        state.db.update_job(&job);
     }
     Ok(())
 }

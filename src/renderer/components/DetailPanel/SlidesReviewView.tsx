@@ -149,7 +149,7 @@ export function SlidesReviewView({ job }: Props) {
           onClick={handleConfirmSlides}
           disabled={confirming || activeCount === 0}
         >
-          {confirming ? 'Starting…' : 'Generate Notes →'}
+          {confirming ? 'Starting…' : 'Continue →'}
         </button>
       </div>
 
