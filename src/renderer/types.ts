@@ -67,7 +67,6 @@ export interface AppSettings {
     openrouter?: string
   }
   exportDirectory: string
-  maxParallelJobs: number | 'auto'
   quickExportFormat: 'md' | 'pdf'
   browserForCookies: 'chrome' | 'firefox'
 }
@@ -77,7 +76,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   preferredAiBackend: 'auto',
   apiKeys: {},
   exportDirectory: '',
-  maxParallelJobs: 'auto',
   quickExportFormat: 'md',
   browserForCookies: 'chrome',
 }

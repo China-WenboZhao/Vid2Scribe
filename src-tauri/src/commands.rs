@@ -5,7 +5,7 @@ use crate::sidecar::Sidecar;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
@@ -17,13 +17,9 @@ pub struct AppState {
     pub sidecar: Arc<tokio::sync::Mutex<Option<Sidecar>>>,
     pub settings_path: PathBuf,
     pub jobs_dir: PathBuf,
+    pub resource_dir: PathBuf,
 }
 
-impl AppState {
-    pub fn clone_sidecar_ref(&self) -> Arc<tokio::sync::Mutex<Option<Sidecar>>> {
-        self.sidecar.clone()
-    }
-}
 
 // --- Job Commands ---
 
@@ -143,13 +139,19 @@ pub async fn add_local_video(state: State<'_, AppState>, app: AppHandle) -> Resu
 }
 
 #[tauri::command]
-pub async fn delete_job(id: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn delete_job(id: String, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
     let job = state.db.get_job(&id);
     if let Some(job) = &job {
         if job.state == "running" {
             if let Some(stage) = &job.current_stage {
-                let mut sched = state.scheduler.lock().await;
-                sched.remove_active(stage);
+                let stage = stage.clone();
+                let waiter = {
+                    let mut sched = state.scheduler.lock().await;
+                    sched.remove_active(&stage)
+                };
+                if let Some(waiter) = waiter {
+                    promote_waiter(&waiter, &stage, &state).await;
+                }
             }
         } else if job.state == "waiting" {
             let mut sched = state.scheduler.lock().await;
@@ -168,16 +170,21 @@ pub async fn delete_job(id: String, state: State<'_, AppState>) -> Result<(), St
 
     state.db.delete_job(&id);
     let _ = fs::remove_dir_all(&work_dir);
+    let _ = app.emit("jobs-changed", ());
     Ok(())
 }
 
 #[tauri::command]
-pub async fn pause_job(id: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn pause_job(id: String, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
     let mut job = state.db.get_job(&id).ok_or("Job not found")?;
 
     if let Some(stage) = &job.current_stage {
+        let stage = stage.clone();
         let mut sched = state.scheduler.lock().await;
-        sched.remove_active(stage);
+        if let Some(waiter) = sched.remove_active(&stage) {
+            drop(sched);
+            promote_waiter(&waiter, &stage, &state).await;
+        }
     }
 
     {
@@ -190,6 +197,7 @@ pub async fn pause_job(id: String, state: State<'_, AppState>) -> Result<(), Str
     job.state = "paused".to_string();
     job.updated_at = db::now_ms();
     state.db.update_job(&job);
+    let _ = app.emit("jobs-changed", ());
     Ok(())
 }
 
@@ -358,21 +366,25 @@ pub async fn export_pdf(
     let job = state.db.get_job(&job_id).ok_or("Job not found")?;
     let notes_path = job.notes_path.ok_or("No notes to export")?;
 
-    // Run PDF export via Python directly (synchronous, returns error to frontend)
+    // Run PDF export via Python sidecar module
     let python = crate::sidecar::find_python(&state.jobs_dir);
-    let repo_root = env!("CARGO_MANIFEST_DIR").replace("/src-tauri", "");
+    let sidecar_path = crate::sidecar::find_sidecar(&state.resource_dir);
+    let sidecar_dir = sidecar_path.parent().unwrap_or(&state.resource_dir);
+
     let mut cmd = std::process::Command::new(&python);
-    cmd.args(["-c", &format!(
-        "import sys; sys.path.insert(0, '{}'); from sidecar import _export_pdf; _export_pdf('{}', '{}')",
-        repo_root,
-        notes_path.replace('\'', "\\'"),
-        dest.replace('\'', "\\'"),
-    )]);
-    // weasyprint needs pango/gobject — use bundled libs, fall back to homebrew
+    cmd.args([
+        "-c",
+        "import sys, json; args=json.loads(sys.argv[1]); sys.path.insert(0,args['d']); from sidecar import _export_pdf; _export_pdf(args['i'],args['o'])",
+        &serde_json::to_string(&json!({
+            "d": sidecar_dir.to_string_lossy(),
+            "i": notes_path,
+            "o": dest,
+        })).unwrap(),
+    ]);
     #[cfg(target_os = "macos")]
     {
-        let bundled_libs = format!("{}/libs", repo_root);
-        cmd.env("DYLD_LIBRARY_PATH", format!("{}:/opt/homebrew/lib:/usr/local/lib", bundled_libs));
+        let bundled_libs = sidecar_dir.join("libs");
+        cmd.env("DYLD_LIBRARY_PATH", format!("{}:/opt/homebrew/lib:/usr/local/lib", bundled_libs.to_string_lossy()));
     }
     let status = cmd.output().map_err(|e| format!("Failed to run PDF export: {}", e))?;
 
@@ -418,7 +430,6 @@ pub fn check_models_ready(state: State<AppState>) -> Result<serde_json::Value, S
 
 #[tauri::command]
 pub async fn download_models(state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
-    use tauri::Emitter;
 
     let models_dir = state.jobs_dir.parent().unwrap().join("models");
     fs::create_dir_all(&models_dir).map_err(|e| e.to_string())?;
@@ -497,10 +508,10 @@ pub fn open_external(url: String) -> Result<(), String> {
     open::that(&url).map_err(|e| e.to_string())
 }
 
-// --- Event Processing (called by frontend on each sidecar event) ---
+// --- Event Processing ---
 
-#[tauri::command]
-pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
+/// Core event processing logic shared between the Tauri command and the event loop.
+pub async fn do_process_event(event: &Value, state: &AppState, _app: &AppHandle) -> Result<(), String> {
     let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
     let job_id = event.get("jobId").and_then(|v| v.as_str()).unwrap_or("").to_string();
 
@@ -530,17 +541,12 @@ pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHan
             if let Some(mut job) = state.db.get_job(&job_id) {
                 let current_stage = job.current_stage.clone().unwrap_or_default();
 
-                // Release slot
+                // Release slot and promote waiter
                 {
                     let mut sched = state.scheduler.lock().await;
                     if let Some(waiter) = sched.release(&current_stage) {
-                        // Promote waiter
-                        if let Some(mut wjob) = state.db.get_job(&waiter.job_id) {
-                            wjob.state = "running".to_string();
-                            wjob.updated_at = db::now_ms();
-                            state.db.update_job(&wjob);
-                            send_start_command(&state, &app, &wjob, &current_stage).await;
-                        }
+                        drop(sched);
+                        promote_waiter(&waiter, &current_stage, state).await;
                     }
                 }
 
@@ -573,7 +579,7 @@ pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHan
                         let s = settings::load_settings(&state.settings_path);
                         if s.skip_slides_review {
                             job.completed_stages.push("review".to_string());
-                            acquire_and_start(&mut job, "transcribe", &state, &app).await;
+                            acquire_and_start_inner(&mut job, "transcribe", state).await;
                         } else {
                             job.current_stage = Some("review".to_string());
                             job.state = "needs_review".to_string();
@@ -582,7 +588,7 @@ pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHan
                         }
                     }
                     Some(stage) => {
-                        acquire_and_start(&mut job, stage, &state, &app).await;
+                        acquire_and_start_inner(&mut job, stage, state).await;
                     }
                     None => {
                         job.state = "done".to_string();
@@ -597,8 +603,12 @@ pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHan
             let message = event.get("message").and_then(|v| v.as_str()).unwrap_or("Unknown error");
             if let Some(mut job) = state.db.get_job(&job_id) {
                 if let Some(stage) = &job.current_stage {
+                    let stage = stage.clone();
                     let mut sched = state.scheduler.lock().await;
-                    sched.remove_active(stage);
+                    if let Some(waiter) = sched.remove_active(&stage) {
+                        drop(sched);
+                        promote_waiter(&waiter, &stage, state).await;
+                    }
                 }
                 job.state = "error".to_string();
                 job.error_message = Some(message.to_string());
@@ -611,7 +621,22 @@ pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHan
     Ok(())
 }
 
-async fn acquire_and_start(job: &mut Job, stage: &str, state: &State<'_, AppState>, app: &AppHandle) {
+#[tauri::command]
+pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
+    do_process_event(&event, &state, &app).await
+}
+
+/// Promote a waiter returned by `remove_active` or `release`: update DB to "running" and send start command.
+async fn promote_waiter(waiter: &crate::scheduler::Waiter, stage: &str, state: &AppState) {
+    if let Some(mut wjob) = state.db.get_job(&waiter.job_id) {
+        wjob.state = "running".to_string();
+        wjob.updated_at = db::now_ms();
+        state.db.update_job(&wjob);
+        send_start_command_inner(state, &wjob, stage).await;
+    }
+}
+
+async fn acquire_and_start_inner(job: &mut Job, stage: &str, state: &AppState) {
     let acquired = {
         let mut sched = state.scheduler.lock().await;
         sched.acquire(stage, &job.id, job.created_at)
@@ -621,7 +646,7 @@ async fn acquire_and_start(job: &mut Job, stage: &str, state: &State<'_, AppStat
         job.state = "running".to_string();
         job.updated_at = db::now_ms();
         state.db.update_job(job);
-        send_start_command(state, app, job, stage).await;
+        send_start_command_inner(state, job, stage).await;
     } else {
         job.current_stage = Some(stage.to_string());
         job.state = "waiting".to_string();
@@ -648,7 +673,7 @@ fn find_video_in_dir(work_dir: &PathBuf) -> Result<String, String> {
     Err("No video file found".to_string())
 }
 
-async fn send_start_command(state: &State<'_, AppState>, _app: &AppHandle, job: &Job, stage: &str) {
+async fn send_start_command_inner(state: &AppState, job: &Job, stage: &str) {
     let work_dir = state.jobs_dir.join(&job.id);
     let loaded_settings = settings::load_settings(&state.settings_path);
 
@@ -673,13 +698,16 @@ async fn send_start_command(state: &State<'_, AppState>, _app: &AppHandle, job: 
     }
 }
 
+async fn send_start_command(state: &State<'_, AppState>, _app: &AppHandle, job: &Job, stage: &str) {
+    send_start_command_inner(state, job, stage).await;
+}
+
 fn export_notes_as_zip(notes_path: &str, zip_path: &str, md_filename: &str) -> Result<(), String> {
     use std::io::{Read as _, Write as _};
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
 
     let md_content = fs::read_to_string(notes_path).map_err(|e| e.to_string())?;
-    let notes_dir = PathBuf::from(notes_path).parent().unwrap().to_path_buf();
 
     // Find all image references: vid2scribe://file/... or absolute paths to slide PNGs
     let re = regex::Regex::new(r"vid2scribe://file/([^\s)]+)").unwrap();
@@ -724,4 +752,163 @@ fn export_notes_as_zip(notes_path: &str, zip_path: &str, md_filename: &str) -> R
 
     zip.finish().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read as _;
+
+    #[test]
+    fn test_next_stage_download() {
+        assert_eq!(next_stage("download"), Some("extract".to_string()));
+    }
+
+    #[test]
+    fn test_next_stage_extract() {
+        assert_eq!(next_stage("extract"), Some("review".to_string()));
+    }
+
+    #[test]
+    fn test_next_stage_review() {
+        assert_eq!(next_stage("review"), Some("transcribe".to_string()));
+    }
+
+    #[test]
+    fn test_next_stage_transcribe() {
+        assert_eq!(next_stage("transcribe"), Some("generate".to_string()));
+    }
+
+    #[test]
+    fn test_next_stage_generate() {
+        assert_eq!(next_stage("generate"), None);
+    }
+
+    #[test]
+    fn test_next_stage_unknown() {
+        assert_eq!(next_stage("bogus"), None);
+    }
+
+    #[test]
+    fn test_find_video_in_dir_mp4() {
+        let dir = std::env::temp_dir().join(format!("vid2scribe_test_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("video.mp4"), b"fake mp4").unwrap();
+
+        let result = find_video_in_dir(&dir);
+        assert!(result.is_ok());
+        assert!(result.unwrap().ends_with("video.mp4"));
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_find_video_in_dir_mkv() {
+        let dir = std::env::temp_dir().join(format!("vid2scribe_test_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("video.mkv"), b"fake mkv").unwrap();
+
+        let result = find_video_in_dir(&dir);
+        assert!(result.is_ok());
+        assert!(result.unwrap().ends_with("video.mkv"));
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_find_video_in_dir_none() {
+        let dir = std::env::temp_dir().join(format!("vid2scribe_test_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let result = find_video_in_dir(&dir);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "No video file found");
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_export_notes_as_zip_basic() {
+        let dir = std::env::temp_dir().join(format!("vid2scribe_test_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let notes_path = dir.join("notes.md");
+        let zip_path = dir.join("output.zip");
+        let content = "# My Notes\n\nHello world\n";
+        fs::write(&notes_path, content).unwrap();
+
+        let result = export_notes_as_zip(
+            &notes_path.to_string_lossy(),
+            &zip_path.to_string_lossy(),
+            "notes.md",
+        );
+        assert!(result.is_ok());
+        assert!(zip_path.exists());
+
+        // Verify zip contents
+        let file = fs::File::open(&zip_path).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        assert_eq!(archive.len(), 1);
+
+        let mut md_file = archive.by_name("notes.md").unwrap();
+        let mut buf = String::new();
+        md_file.read_to_string(&mut buf).unwrap();
+        assert_eq!(buf, content);
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_export_notes_as_zip_with_images() {
+        let dir = std::env::temp_dir().join(format!("vid2scribe_test_{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        // Create a fake image file
+        let img_path = dir.join("slide_001.png");
+        let img_bytes = b"fake png data for testing";
+        fs::write(&img_path, img_bytes).unwrap();
+
+        // Encode the image path as a vid2scribe URL
+        let img_path_str = img_path.to_string_lossy().to_string();
+        let encoded_path = urlencoding::encode(&img_path_str);
+        let md_content = format!(
+            "# Lecture Notes\n\n![slide](vid2scribe://file/{})\n\nSome text here.\n",
+            encoded_path
+        );
+
+        let notes_path = dir.join("notes.md");
+        let zip_path = dir.join("output.zip");
+        fs::write(&notes_path, &md_content).unwrap();
+
+        let result = export_notes_as_zip(
+            &notes_path.to_string_lossy(),
+            &zip_path.to_string_lossy(),
+            "lecture.md",
+        );
+        assert!(result.is_ok());
+
+        // Verify zip contents
+        let file = fs::File::open(&zip_path).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        assert_eq!(archive.len(), 2); // markdown + 1 image
+
+        // Check that markdown has rewritten paths
+        {
+            let mut md_file = archive.by_name("lecture.md").unwrap();
+            let mut buf = String::new();
+            md_file.read_to_string(&mut buf).unwrap();
+            assert!(buf.contains("slides/slide_001.png"));
+            assert!(!buf.contains("vid2scribe://file/"));
+        }
+
+        // Check that image is in slides/ folder
+        {
+            let mut img_file = archive.by_name("slides/slide_001.png").unwrap();
+            let mut img_buf = Vec::new();
+            img_file.read_to_end(&mut img_buf).unwrap();
+            assert_eq!(img_buf, img_bytes);
+        }
+
+        fs::remove_dir_all(&dir).ok();
+    }
 }

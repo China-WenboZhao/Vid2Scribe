@@ -52,6 +52,14 @@ describe('parseUserTimestamp', () => {
     expect(parseUserTimestamp('abc')).toBeNull()
     expect(parseUserTimestamp('-1')).toBeNull()
   })
+
+  it('returns null for too many parts', () => {
+    expect(parseUserTimestamp('1:2:3:4')).toBeNull()
+  })
+
+  it('handles whitespace trimming', () => {
+    expect(parseUserTimestamp('  1:30  ')).toBe(90)
+  })
 })
 
 describe('insertSlideInOrder', () => {

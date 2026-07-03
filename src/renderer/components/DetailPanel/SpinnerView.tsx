@@ -38,10 +38,10 @@ export function SpinnerView({ job }: Props) {
         {job.state === 'paused'
           ? 'Paused'
           : job.state === 'waiting'
-          ? `Waiting Resource · ${{ download: 'DL', extract: 'EXT', generate: 'GEN' }[job.currentStage ?? ''] ?? '…'}`
+          ? `Waiting Resource · ${({ download: 'DL', extract: 'EXT', transcribe: 'TRANS', generate: 'GEN' } as Record<string, string>)[job.currentStage ?? ''] ?? '…'}`
           : job.currentStage === 'generate'
           ? 'In Progress · GEN'
-          : `In Progress · ${{ download: 'DL', extract: 'EXT' }[job.currentStage ?? ''] ?? '…'}`}
+          : `In Progress · ${({ download: 'DL', extract: 'EXT', transcribe: 'TRANS', generate: 'GEN' } as Record<string, string>)[job.currentStage ?? ''] ?? '…'}`}
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
         {['running', 'waiting'].includes(job.state) && (

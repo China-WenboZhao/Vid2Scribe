@@ -68,3 +68,95 @@ pub fn save_settings(path: &PathBuf, settings: &AppSettings) {
     fs::write(&tmp, &json).unwrap();
     fs::rename(&tmp, path).unwrap();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_settings_path() -> PathBuf {
+        let mut path = std::env::temp_dir();
+        path.push(format!("vid2scribe_settings_test_{}.json", uuid::Uuid::new_v4()));
+        path
+    }
+
+    #[test]
+    fn test_default_settings() {
+        let settings = AppSettings::default();
+        assert!(!settings.skip_slides_review);
+        assert_eq!(settings.preferred_ai_backend, "auto");
+        assert!(settings.api_keys.anthropic.is_none());
+        assert!(settings.api_keys.openai.is_none());
+        assert!(settings.api_keys.openrouter.is_none());
+        assert_eq!(settings.export_directory, "");
+        assert_eq!(settings.quick_export_format, "md");
+        assert_eq!(settings.browser_for_cookies, "chrome");
+    }
+
+    #[test]
+    fn test_save_and_load_roundtrip() {
+        let path = temp_settings_path();
+        let settings = AppSettings {
+            skip_slides_review: true,
+            preferred_ai_backend: "openai".to_string(),
+            api_keys: ApiKeys {
+                anthropic: Some("sk-ant-test".to_string()),
+                openai: None,
+                openrouter: None,
+            },
+            export_directory: "/tmp/export".to_string(),
+            quick_export_format: "pdf".to_string(),
+            browser_for_cookies: "firefox".to_string(),
+        };
+
+        save_settings(&path, &settings);
+        let loaded = load_settings(&path);
+
+        assert_eq!(loaded.skip_slides_review, true);
+        assert_eq!(loaded.preferred_ai_backend, "openai");
+        assert_eq!(loaded.api_keys.anthropic.as_deref(), Some("sk-ant-test"));
+        assert!(loaded.api_keys.openai.is_none());
+        assert_eq!(loaded.export_directory, "/tmp/export");
+        assert_eq!(loaded.quick_export_format, "pdf");
+        assert_eq!(loaded.browser_for_cookies, "firefox");
+
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn test_load_missing_file_returns_default() {
+        let path = PathBuf::from("/tmp/vid2scribe_nonexistent_file_99999.json");
+        let settings = load_settings(&path);
+        assert_eq!(settings.preferred_ai_backend, "auto");
+        assert_eq!(settings.quick_export_format, "md");
+    }
+
+    #[test]
+    fn test_load_corrupt_file_returns_default() {
+        let path = temp_settings_path();
+        fs::write(&path, "this is not valid json {{{").unwrap();
+
+        let settings = load_settings(&path);
+        assert_eq!(settings.preferred_ai_backend, "auto");
+        assert_eq!(settings.quick_export_format, "md");
+        assert!(!settings.skip_slides_review);
+
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn test_partial_json_uses_defaults() {
+        let path = temp_settings_path();
+        // Only provide one field; the rest should use serde defaults
+        fs::write(&path, r#"{"skipSlidesReview": true}"#).unwrap();
+
+        let settings = load_settings(&path);
+        assert!(settings.skip_slides_review);
+        // These should be defaults
+        assert_eq!(settings.preferred_ai_backend, "auto");
+        assert_eq!(settings.quick_export_format, "md");
+        assert_eq!(settings.browser_for_cookies, "chrome");
+        assert_eq!(settings.export_directory, "");
+
+        std::fs::remove_file(&path).ok();
+    }
+}

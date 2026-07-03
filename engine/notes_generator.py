@@ -124,7 +124,10 @@ def find_backend() -> dict:
 
 
 def build_prompt(title: str, keyframes: list[str]) -> str:
-    """Build the text prompt for the AI backend."""
+    """Build the full text prompt for CLI backends (includes file paths).
+
+    CLI backends can access files via the filesystem, so we include paths directly.
+    """
     lines = [
         SYSTEM_PROMPT,
         "",
@@ -138,6 +141,15 @@ def build_prompt(title: str, keyframes: list[str]) -> str:
         lines.append("")
     lines.append("Generate detailed lecture notes based on these slides.")
     return "\n".join(lines)
+
+
+def build_text_instructions(title: str) -> str:
+    """Build just the text instructions (no file paths) for API backends."""
+    return (
+        f"{SYSTEM_PROMPT}\n\n"
+        f"Lecture title: {title}\n\n"
+        "Generate detailed lecture notes based on the provided slide images."
+    )
 
 
 def _run_with_cli(
@@ -203,8 +215,67 @@ def _run_with_cli(
     return str(notes_file)
 
 
+def _run_with_anthropic_api(
+    prompt: str,
+    keyframes: list[str],
+    work_dir: Path,
+    on_chunk: Callable[[str], None],
+    stop: Optional[threading.Event] = None,
+) -> str:
+    """Run generation via Anthropic Messages API with vision."""
+    import anthropic
+    import base64
+
+    notes_file = work_dir / "notes.md"
+    tmp_file = work_dir / "notes.md.tmp"
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    client = anthropic.Anthropic(api_key=api_key)
+
+    # Build multimodal content: images + text prompt
+    content = []
+    for path in keyframes:
+        img_path = Path(path)
+        if img_path.exists():
+            data = base64.standard_b64encode(img_path.read_bytes()).decode("ascii")
+            media_type = "image/png" if img_path.suffix == ".png" else "image/jpeg"
+            content.append({
+                "type": "image",
+                "source": {"type": "base64", "media_type": media_type, "data": data},
+            })
+    if not content:
+        raise RuntimeError(
+            f"No slide images found ({len(keyframes)} paths given, none exist on disk)"
+        )
+    content.append({"type": "text", "text": prompt})
+
+    full_content = []
+    with client.messages.stream(
+        model="claude-sonnet-4-20250514",
+        max_tokens=8192,
+        messages=[{"role": "user", "content": content}],
+    ) as stream:
+        for text in stream.text_stream:
+            if stop is not None and stop.is_set():
+                break
+            on_chunk(text)
+            full_content.append(text)
+
+    content_str = "".join(full_content)
+    # Rewrite file:// URLs to vid2scribe:// protocol
+    content_str = re.sub(
+        r'\(file://(/[^)]+)\)',
+        lambda m: f'(vid2scribe://file/{m.group(1).replace(" ", "%20")})',
+        content_str,
+    )
+    tmp_file.write_text(content_str, encoding="utf-8")
+    os.replace(tmp_file, notes_file)
+    return str(notes_file)
+
+
 def _run_with_chat_api(
     prompt: str,
+    keyframes: list[str],
     work_dir: Path,
     on_chunk: Callable[[str], None],
     model: str = "gpt-4o",
@@ -212,7 +283,8 @@ def _run_with_chat_api(
     api_key_env: str = "OPENAI_API_KEY",
     stop: Optional[threading.Event] = None,
 ) -> str:
-    """Run generation via an OpenAI-compatible chat completions API."""
+    """Run generation via an OpenAI-compatible chat completions API with vision."""
+    import base64
     import openai
 
     notes_file = work_dir / "notes.md"
@@ -223,22 +295,47 @@ def _run_with_chat_api(
         api_key=api_key,
         base_url=base_url or "https://api.openai.com/v1",
     )
+
+    # Build multimodal content: images + text prompt
+    content_parts = []
+    for path in keyframes:
+        img_path = Path(path)
+        if img_path.exists():
+            data = base64.standard_b64encode(img_path.read_bytes()).decode("ascii")
+            media_type = "image/png" if img_path.suffix == ".png" else "image/jpeg"
+            content_parts.append({
+                "type": "image_url",
+                "image_url": {"url": f"data:{media_type};base64,{data}"},
+            })
+    if not content_parts:
+        raise RuntimeError(
+            f"No slide images found ({len(keyframes)} paths given, none exist on disk)"
+        )
+    content_parts.append({"type": "text", "text": prompt})
+
     full_content = []
     with client.chat.completions.create(
         model=model,
-        messages=[{"role": "user", "content": prompt}],
+        messages=[{"role": "user", "content": content_parts}],
         stream=True,
     ) as stream:
         for event in stream:
             if stop is not None and stop.is_set():
                 break
+            if not event.choices:
+                continue
             chunk_text = event.choices[0].delta.content or ""
             if chunk_text:
                 on_chunk(chunk_text)
                 full_content.append(chunk_text)
-    content = "".join(full_content)
-
-    tmp_file.write_text(content, encoding="utf-8")
+    content_str = "".join(full_content)
+    # Rewrite file:// URLs to vid2scribe:// protocol
+    content_str = re.sub(
+        r'\(file://(/[^)]+)\)',
+        lambda m: f'(vid2scribe://file/{m.group(1).replace(" ", "%20")})',
+        content_str,
+    )
+    tmp_file.write_text(content_str, encoding="utf-8")
     os.replace(tmp_file, notes_file)
     return str(notes_file)
 
@@ -255,31 +352,34 @@ def generate_notes(
     Returns the absolute path to the written notes file.
     """
     backend = find_backend()
-    prompt = build_prompt(title, keyframes)
     btype = backend["type"]
 
     if btype == "claude-cli":
+        prompt = build_prompt(title, keyframes)
         cmd = [backend["bin"], "-p", "--output-format", "text",
                "--tools", "Read", "--dangerously-skip-permissions"]
         return _run_with_cli(cmd, prompt, work_dir, on_chunk, stop=stop)
     elif btype == "codex-cli":
+        prompt = build_prompt(title, keyframes)
         cmd = [backend["bin"], "exec",
                "--sandbox", "read-only",
                "--dangerously-bypass-approvals-and-sandbox"]
         return _run_with_cli(cmd, prompt, work_dir, on_chunk, stop=stop)
     elif btype == "anthropic":
-        return _run_with_chat_api(
-            prompt, work_dir, on_chunk,
-            model="claude-opus-4-5-20251001",
-            base_url="https://api.anthropic.com",
-            api_key_env="ANTHROPIC_API_KEY",
-            stop=stop,
+        text_prompt = build_text_instructions(title)
+        return _run_with_anthropic_api(
+            text_prompt, keyframes, work_dir, on_chunk, stop=stop,
         )
     elif btype == "openai":
-        return _run_with_chat_api(prompt, work_dir, on_chunk, model="gpt-4o", stop=stop)
-    elif btype == "openrouter":
+        text_prompt = build_text_instructions(title)
         return _run_with_chat_api(
-            prompt, work_dir, on_chunk,
+            text_prompt, keyframes, work_dir, on_chunk,
+            model="gpt-4o", stop=stop,
+        )
+    elif btype == "openrouter":
+        text_prompt = build_text_instructions(title)
+        return _run_with_chat_api(
+            text_prompt, keyframes, work_dir, on_chunk,
             model="openai/gpt-4o",
             base_url="https://openrouter.ai/api",
             api_key_env="OPENROUTER_API_KEY",

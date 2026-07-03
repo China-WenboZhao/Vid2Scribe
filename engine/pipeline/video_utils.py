@@ -8,7 +8,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import subprocess as _sp
 import sys
 import tempfile
 from pathlib import Path
@@ -159,7 +158,7 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
     import threading
     stderr_lines: list[str] = []
 
-    proc = _sp.Popen(cmd, stderr=_sp.PIPE, text=True)
+    proc = subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True)
 
     def _drain_stderr():
         for line in proc.stderr:
@@ -172,7 +171,7 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
             proc.terminate()
             try:
                 proc.wait(timeout=5)
-            except _sp.TimeoutExpired:
+            except subprocess.TimeoutExpired:
                 proc.kill()
             raise StopIteration("stopped during download")
         time.sleep(0.5)

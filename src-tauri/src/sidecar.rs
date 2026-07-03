@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -48,7 +48,9 @@ impl Sidecar {
             }
         });
 
-        // Reader task: parse JSON events from sidecar stdout
+        // Reader task: parse JSON events from sidecar stdout.
+        // When the reader exits (sidecar died), emit a crash event.
+        let event_tx_clone = event_tx.clone();
         tokio::spawn(async move {
             let reader = BufReader::new(stdout);
             let mut lines = reader.lines();
@@ -59,14 +61,19 @@ impl Sidecar {
                 match serde_json::from_str::<Value>(&line) {
                     Ok(event) => {
                         eprintln!("[sidecar] event: {}", event.get("type").and_then(|v| v.as_str()).unwrap_or("?"));
-                        let _ = event_tx.send(event);
+                        let _ = event_tx_clone.send(event);
                     }
                     Err(e) => {
-                        eprintln!("[sidecar] parse error: {} on line: {}", e, &line[..line.len().min(100)]);
+                        let truncated: String = line.chars().take(100).collect();
+                        eprintln!("[sidecar] parse error: {} on line: {}", e, truncated);
                     }
                 }
             }
-            eprintln!("[sidecar] stdout reader exited");
+            eprintln!("[sidecar] process exited unexpectedly");
+            let _ = event_tx_clone.send(json!({
+                "type": "sidecar_crashed",
+                "message": "Python sidecar process exited unexpectedly. Retry failed jobs."
+            }));
         });
 
         Self { stdin_tx, _child: child }
@@ -124,4 +131,98 @@ pub fn find_sidecar(resource_dir: &PathBuf) -> PathBuf {
 
     // Fallback
     PathBuf::from("sidecar.py")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn test_find_sidecar_bundled() {
+        let dir = std::env::temp_dir().join(format!(
+            "vid2scribe_sidecar_test_{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("sidecar.py"), "# sidecar stub").unwrap();
+
+        let result = find_sidecar(&dir);
+        assert_eq!(result, dir.join("sidecar.py"));
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_find_sidecar_fallback() {
+        // Use a temp dir that definitely does NOT contain sidecar.py
+        let dir = std::env::temp_dir().join(format!(
+            "vid2scribe_sidecar_empty_{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        let result = find_sidecar(&dir);
+        // Should fall back to PathBuf("sidecar.py") since no bundled or dev file exists
+        // (unless the dev mode path happens to exist on this machine, in which case
+        // it would return that — we test the final fallback by ensuring no match)
+        // The result is either the dev path or the fallback "sidecar.py"
+        assert!(
+            result.file_name().unwrap().to_string_lossy() == "sidecar.py",
+            "Expected fallback to end with sidecar.py, got: {:?}",
+            result
+        );
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_find_python_from_env() {
+        // Create a temp file to act as a "python" binary
+        let dir = std::env::temp_dir().join(format!(
+            "vid2scribe_python_test_{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let fake_python = dir.join("python3");
+        fs::write(&fake_python, "#!/bin/sh\n").unwrap();
+
+        // Set VENV_PYTHON to our fake path
+        std::env::set_var("VENV_PYTHON", fake_python.to_string_lossy().as_ref());
+
+        let app_dir = dir.join("app_data");
+        fs::create_dir_all(&app_dir).unwrap();
+        let result = find_python(&app_dir);
+        assert_eq!(result, fake_python.to_string_lossy().to_string());
+
+        // Clean up
+        std::env::remove_var("VENV_PYTHON");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_find_python_fallback() {
+        // Ensure VENV_PYTHON is unset for this test
+        std::env::remove_var("VENV_PYTHON");
+
+        // Use a temp dir with no .venv inside
+        let dir = std::env::temp_dir().join(format!(
+            "vid2scribe_python_fallback_{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+
+        let result = find_python(&dir);
+        // If repo_root .venv exists (dev machine), it returns that.
+        // Otherwise falls back to "python3".
+        // We verify it's a valid python path (either existing file or the string "python3")
+        let path = PathBuf::from(&result);
+        assert!(
+            path.exists() || result == "python3",
+            "Expected either an existing venv python or 'python3' fallback, got: {}",
+            result
+        );
+
+        fs::remove_dir_all(&dir).ok();
+    }
 }

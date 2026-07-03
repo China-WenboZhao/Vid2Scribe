@@ -92,10 +92,11 @@ blockquote {{ border-left: 3px solid #ddd; margin: 0.5em 0; padding: 0.3em 1em; 
 
 def emit(event: dict) -> None:
     with _emit_lock:
-        # Write with explicit newline on both sides to prevent two rapid emits
-        # from being read as one line by Node.js readline.
-        sys.stdout.write("\n" + json.dumps(event) + "\n")
-        sys.stdout.flush()
+        try:
+            sys.stdout.write("\n" + json.dumps(event) + "\n")
+            sys.stdout.flush()
+        except (BrokenPipeError, OSError):
+            pass
 
 
 def _make_stop_queue(stop_event: threading.Event) -> StopQueue:

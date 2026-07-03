@@ -25,3 +25,4 @@ __pycache__/
 tsconfig.*.tsbuildinfo
 engine/slide_classifier/_cache/
 src-tauri/target/
+coverage/

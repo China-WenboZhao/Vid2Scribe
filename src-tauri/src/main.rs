@@ -2,7 +2,6 @@
 
 mod commands;
 mod db;
-mod events;
 mod scheduler;
 mod settings;
 mod sidecar;
@@ -45,25 +44,50 @@ fn main() {
             let settings_path_clone = settings_path.clone();
             let sidecar_arc = Arc::new(tokio::sync::Mutex::new(None));
 
+            let resource_dir = app.path().resource_dir().expect("No resource dir");
+
             app.manage(AppState {
                 db: database,
                 scheduler: tokio::sync::Mutex::new(scheduler),
                 sidecar: sidecar_arc.clone(),
                 settings_path,
                 jobs_dir,
+                resource_dir: resource_dir.clone(),
             });
 
             let app_handle = app.handle().clone();
 
-            // Forward sidecar events to frontend; event processing done via commands
+            // Process sidecar events server-side, then forward to frontend
             tauri::async_runtime::spawn(async move {
                 while let Some(event) = event_rx.recv().await {
-                    let _ = app_handle.emit("job-event", &event);
+                    let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
+
+                    if event_type == "sidecar_crashed" {
+                        let state = app_handle.state::<AppState>();
+                        state.db.mark_running_as_error("Sidecar process crashed. Retry to resume.");
+                        let _ = app_handle.emit("jobs-changed", ());
+                        continue;
+                    }
+
+                    // Process state-changing events server-side
+                    if matches!(event_type, "stage_start" | "done" | "error" | "title" | "progress") {
+                        let state = app_handle.state::<AppState>();
+                        let _ = commands::do_process_event(&event, &state, &app_handle).await;
+                    }
+
+                    // For progress events, emit raw event for live percentage display
+                    if event_type == "progress" {
+                        let _ = app_handle.emit("job-event", &event);
+                    } else {
+                        // For state-changing events, emit a lightweight signal to trigger refetch
+                        let _ = app_handle.emit("jobs-changed", ());
+                        // Also emit the raw event for backward compat / transition
+                        let _ = app_handle.emit("job-event", &event);
+                    }
                 }
             });
 
             // Spawn sidecar in background after app is ready
-            let resource_dir = app.path().resource_dir().expect("No resource dir");
             let python_bin = sidecar::find_python(&app_data);
             let sidecar_path = sidecar::find_sidecar(&resource_dir);
 
