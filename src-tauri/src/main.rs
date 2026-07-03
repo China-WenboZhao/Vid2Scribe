@@ -2,6 +2,7 @@
 
 mod commands;
 mod db;
+mod events;
 mod scheduler;
 mod settings;
 mod sidecar;
@@ -10,7 +11,7 @@ use commands::AppState;
 use db::Database;
 use scheduler::ResourceScheduler;
 use serde_json::Value;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use tauri::{Emitter, Manager};
 use tokio::sync::mpsc;
 
@@ -40,23 +41,27 @@ fn main() {
             // Sidecar event channel
             let (event_tx, mut event_rx) = mpsc::unbounded_channel::<Value>();
 
-            let app_handle = app.handle().clone();
-
-            // Forward sidecar events to frontend
-            tauri::async_runtime::spawn(async move {
-                while let Some(event) = event_rx.recv().await {
-                    let _ = app_handle.emit("job-event", &event);
-                }
-            });
-
-            // Create state with sidecar initially None
+            // Create state as Arc for sharing between Tauri and event loop
             let settings_path_clone = settings_path.clone();
-            app.manage(AppState {
+            let app_state = Arc::new(AppState {
                 db: database,
-                scheduler: Mutex::new(scheduler),
+                scheduler: tokio::sync::Mutex::new(scheduler),
                 sidecar: Arc::new(tokio::sync::Mutex::new(None)),
                 settings_path,
                 jobs_dir,
+            });
+
+            app.manage(app_state.clone());
+
+            let app_handle = app.handle().clone();
+            let event_state = app_state.clone();
+
+            // Process sidecar events: update DB, advance pipeline, then forward to frontend
+            tauri::async_runtime::spawn(async move {
+                while let Some(event) = event_rx.recv().await {
+                    events::handle_sidecar_event(&event, &event_state).await;
+                    let _ = app_handle.emit("job-event", &event);
+                }
             });
 
             // Spawn sidecar in background after app is ready
@@ -80,10 +85,10 @@ fn main() {
                 env_vars.push(("OPENROUTER_API_KEY".to_string(), key.clone()));
             }
 
-            let state = app.state::<AppState>().inner().clone_sidecar_ref();
+            let sidecar_ref = app_state.sidecar.clone();
             tauri::async_runtime::spawn(async move {
                 let handle = sidecar::Sidecar::spawn(&python_bin, &sidecar_path, env_vars, event_tx).await;
-                let mut guard = state.lock().await;
+                let mut guard = sidecar_ref.lock().await;
                 *guard = Some(handle);
             });
 

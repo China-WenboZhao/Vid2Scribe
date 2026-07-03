@@ -5,8 +5,7 @@ use crate::sidecar::Sidecar;
 use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
@@ -14,7 +13,7 @@ use std::sync::Arc;
 
 pub struct AppState {
     pub db: Database,
-    pub scheduler: Mutex<ResourceScheduler>,
+    pub scheduler: tokio::sync::Mutex<ResourceScheduler>,
     pub sidecar: Arc<tokio::sync::Mutex<Option<Sidecar>>>,
     pub settings_path: PathBuf,
     pub jobs_dir: PathBuf,
@@ -58,7 +57,7 @@ pub async fn add_job(url: String, state: State<'_, AppState>, app: AppHandle) ->
     state.db.insert_job(&job);
 
     let acquired = {
-        let mut sched = state.scheduler.lock().unwrap();
+        let mut sched = state.scheduler.lock().await;
         sched.acquire("download", &id, now)
     };
 
@@ -127,7 +126,7 @@ pub async fn add_local_video(state: State<'_, AppState>, app: AppHandle) -> Resu
     state.db.insert_job(&job);
 
     let acquired = {
-        let mut sched = state.scheduler.lock().unwrap();
+        let mut sched = state.scheduler.lock().await;
         sched.acquire("extract", &id, now)
     };
 
@@ -149,11 +148,11 @@ pub async fn delete_job(id: String, state: State<'_, AppState>) -> Result<(), St
     if let Some(job) = &job {
         if job.state == "running" {
             if let Some(stage) = &job.current_stage {
-                let mut sched = state.scheduler.lock().unwrap();
+                let mut sched = state.scheduler.lock().await;
                 sched.remove_active(stage);
             }
         } else if job.state == "waiting" {
-            let mut sched = state.scheduler.lock().unwrap();
+            let mut sched = state.scheduler.lock().await;
             sched.remove_waiting(&id);
         }
     }
@@ -177,7 +176,7 @@ pub async fn pause_job(id: String, state: State<'_, AppState>) -> Result<(), Str
     let mut job = state.db.get_job(&id).ok_or("Job not found")?;
 
     if let Some(stage) = &job.current_stage {
-        let mut sched = state.scheduler.lock().unwrap();
+        let mut sched = state.scheduler.lock().await;
         sched.remove_active(stage);
     }
 
@@ -200,7 +199,7 @@ pub async fn resume_job(id: String, state: State<'_, AppState>, app: AppHandle) 
     let stage = job.current_stage.clone().unwrap_or_else(|| "download".to_string());
 
     let acquired = {
-        let mut sched = state.scheduler.lock().unwrap();
+        let mut sched = state.scheduler.lock().await;
         sched.acquire(&stage, &id, job.created_at)
     };
 
@@ -254,7 +253,7 @@ pub async fn confirm_slides(
     state.db.update_job(&job);
 
     let acquired = {
-        let mut sched = state.scheduler.lock().unwrap();
+        let mut sched = state.scheduler.lock().await;
         sched.acquire("transcribe", &job_id, job.created_at)
     };
 

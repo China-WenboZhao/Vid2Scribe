@@ -71,18 +71,19 @@ impl Sidecar {
 pub fn find_python(_app_dir: &PathBuf) -> String {
     // Check VENV_PYTHON env var
     if let Ok(p) = std::env::var("VENV_PYTHON") {
-        if !p.is_empty() {
+        if !p.is_empty() && PathBuf::from(&p).exists() {
             return p;
         }
     }
 
-    // Dev mode: .venv at repo root (one level up from src-tauri)
-    let dev_venv = PathBuf::from("../.venv/bin/python3");
-    if dev_venv.exists() {
-        return dev_venv.canonicalize().unwrap().to_string_lossy().to_string();
+    // Dev mode: repo root is known at compile time via CARGO_MANIFEST_DIR
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let repo_venv = repo_root.join(".venv/bin/python3");
+    if repo_venv.exists() {
+        return repo_venv.to_string_lossy().to_string();
     }
 
-    // Check .venv in app data dir
+    // Check .venv in app data dir (production)
     let venv = _app_dir.join(".venv").join("bin").join("python3");
     if venv.exists() {
         return venv.to_string_lossy().to_string();
