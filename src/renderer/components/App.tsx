@@ -3,6 +3,7 @@ import { TitleBar } from './TitleBar'
 import { ListPanel } from './ListPanel/ListPanel'
 import { DetailPanel } from './DetailPanel/DetailPanel'
 import { SettingsModal } from './SettingsModal/SettingsModal'
+import { ToastContainer } from './Toast'
 import { useJobsStore } from '../store/jobs'
 import { useSettingsStore } from '../store/settings'
 
@@ -88,6 +89,7 @@ export default function App() {
         <DetailPanel />
       </div>
       <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <ToastContainer />
     </div>
   )
 }
