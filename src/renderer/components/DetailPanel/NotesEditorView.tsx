@@ -57,15 +57,8 @@ export function NotesEditorView({ job }: Props) {
     await window.vid2scribe.exportMd(job.notesPath, `${job.title}.md`)
   }
 
-  const handleExportPdf = async () => {
-    try {
-      await window.vid2scribe.exportPdf(job.id, job.title)
-    } catch (err) {
-      const errStr = String(err)
-      const short = errStr.includes('\n') ? errStr.split('\n').pop() || errStr : errStr
-      const { message } = await import('@tauri-apps/plugin-dialog')
-      message(short.slice(0, 200), { title: 'PDF Export Failed', kind: 'error' })
-    }
+  const handleExportPdf = () => {
+    window.print()
   }
 
   return (

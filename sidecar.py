@@ -43,41 +43,8 @@ _emit_lock = threading.Lock()
 
 
 def _export_pdf(notes_path: str, output_path: str) -> None:
-    """Convert markdown notes to PDF using fpdf2 (pure Python, no system deps)."""
-    import re
-    from pathlib import Path as _Path
-    from urllib.parse import unquote
-
-    try:
-        import markdown
-        from fpdf import FPDF
-    except ImportError:
-        raise RuntimeError("PDF export requires: pip install markdown fpdf2")
-
-    md_content = _Path(notes_path).read_text(encoding="utf-8")
-
-    # Convert vid2scribe://file/ URLs to local file paths for image embedding
-    def _fix_url(m):
-        path = unquote(m.group(1))
-        return path
-    md_content = re.sub(r"vid2scribe://file/([^\s)]+)", _fix_url, md_content)
-
-    html = markdown.markdown(md_content, extensions=["tables", "fenced_code"])
-
-    # Replace <img> tags with local paths for fpdf2
-    def _fix_img_tag(m):
-        src = m.group(1)
-        if src.startswith("file://"):
-            src = src[7:]
-        return f'<img src="{src}"'
-    html = re.sub(r'<img\s+src="([^"]+)"', _fix_img_tag, html)
-
-    pdf = FPDF()
-    pdf.set_auto_page_break(auto=True, margin=20)
-    pdf.add_page()
-    pdf.set_font("Helvetica", size=11)
-    pdf.write_html(html)
-    pdf.output(output_path)
+    """Convert markdown notes to PDF. Not used — PDF export handled by frontend print dialog."""
+    raise RuntimeError("PDF export is handled by the frontend print dialog")
 
 
 def emit(event: dict) -> None:
