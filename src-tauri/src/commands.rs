@@ -514,6 +514,10 @@ pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHan
         "error" => {
             let message = event.get("message").and_then(|v| v.as_str()).unwrap_or("Unknown error");
             if let Some(mut job) = state.db.get_job(&job_id) {
+                // Don't regress a completed job (e.g. export failure after pipeline is done)
+                if job.state == "done" {
+                    return Ok(());
+                }
                 if let Some(stage) = &job.current_stage {
                     let mut sched = state.scheduler.lock().await;
                     sched.remove_active(stage);

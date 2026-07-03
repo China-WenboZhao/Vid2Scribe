@@ -280,9 +280,9 @@ def main(stdin: IO[str] = sys.stdin) -> None:
             def _do_export(jid=job_id, np=notes_path, op=output_path):
                 try:
                     _export_pdf(np, op)
-                    emit({"type": "export_done", "jobId": jid})
+                    emit({"type": "done", "jobId": jid})
                 except Exception as exc:
-                    emit({"type": "export_error", "jobId": jid, "message": str(exc)})
+                    emit({"type": "error", "jobId": jid, "message": str(exc)})
             threading.Thread(target=_do_export, daemon=True).start()
         elif t == "delete":
             work_dir = cmd.get("workDir", "")
