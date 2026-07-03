@@ -50,7 +50,11 @@ export function NotesEditorView({ job }: Props) {
   }
 
   const handleExportPdf = async () => {
-    await window.vid2scribe.exportPdf(job.id, job.title)
+    try {
+      await window.vid2scribe.exportPdf(job.id, job.title)
+    } catch (err) {
+      alert(`PDF export failed: ${err}`)
+    }
   }
 
   return (
