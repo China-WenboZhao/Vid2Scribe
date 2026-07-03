@@ -2,11 +2,10 @@
 <html>
   <head>
     <meta charset="UTF-8" />
-    <title>Electron</title>
-    <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
+    <title>Vid2Scribe</title>
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' vid2scribe:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: vid2scribe:; media-src 'self' vid2scribe:; font-src 'self' data:"
+      content="default-src 'self' asset: https://asset.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: https://asset.localhost; media-src 'self' asset: https://asset.localhost; font-src 'self' data:"
     />
   </head>
 

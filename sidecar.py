@@ -42,6 +42,36 @@ from engine.notes_generator import generate_notes
 _emit_lock = threading.Lock()
 
 
+def _export_pdf(notes_path: str, output_path: str) -> None:
+    """Convert markdown notes to PDF."""
+    from pathlib import Path as _Path
+    md_content = _Path(notes_path).read_text(encoding="utf-8")
+
+    try:
+        import markdown
+        from xhtml2pdf import pisa
+    except ImportError:
+        raise RuntimeError("PDF export requires: pip install markdown xhtml2pdf")
+
+    html = markdown.markdown(md_content, extensions=["tables", "fenced_code"])
+    full_html = f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"/>
+<style>
+body {{ font-family: -apple-system, sans-serif; font-size: 12pt; line-height: 1.6; margin: 2cm; }}
+h1 {{ font-size: 20pt; }} h2 {{ font-size: 16pt; }} h3 {{ font-size: 14pt; }}
+code {{ background: #f4f4f4; padding: 2px 4px; border-radius: 3px; font-size: 10pt; }}
+pre {{ background: #f4f4f4; padding: 12px; border-radius: 6px; overflow-x: auto; }}
+table {{ border-collapse: collapse; width: 100%; }}
+th, td {{ border: 1px solid #ddd; padding: 8px; text-align: left; }}
+th {{ background: #f4f4f4; }}
+</style></head><body>{html}</body></html>"""
+
+    with open(output_path, "wb") as f:
+        status = pisa.CreatePDF(full_html, dest=f)
+    if status.err:
+        raise RuntimeError(f"PDF generation failed with {status.err} errors")
+
+
 def emit(event: dict) -> None:
     with _emit_lock:
         # Write with explicit newline on both sides to prevent two rapid emits
@@ -244,6 +274,16 @@ def main(stdin: IO[str] = sys.stdin) -> None:
             ev = stop_events.get(job_id)
             if ev:
                 ev.set()
+        elif t == "export_pdf":
+            notes_path = cmd.get("notesPath", "")
+            output_path = cmd.get("outputPath", "")
+            def _do_export(jid=job_id, np=notes_path, op=output_path):
+                try:
+                    _export_pdf(np, op)
+                    emit({"type": "done", "jobId": jid})
+                except Exception as exc:
+                    emit({"type": "error", "jobId": jid, "message": str(exc)})
+            threading.Thread(target=_do_export, daemon=True).start()
         elif t == "delete":
             work_dir = cmd.get("workDir", "")
             ev = stop_events.get(job_id)

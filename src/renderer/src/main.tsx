@@ -1,4 +1,5 @@
 import '../styles/base.css'
+import '../lib/tauri-bridge'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
