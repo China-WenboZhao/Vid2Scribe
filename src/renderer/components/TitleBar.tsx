@@ -30,7 +30,7 @@ export function TitleBar({ onSettings }: Props) {
 
   return (
     <div data-tauri-drag-region style={wrapStyle as CSSProperties}>
-      <div style={titleStyle as CSSProperties}>
+      <div data-tauri-drag-region style={titleStyle as CSSProperties}>
         Vid2Scribe
       </div>
       {onSettings && (
