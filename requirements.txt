@@ -27,6 +27,10 @@ ocrmac>=0.3        # macOS only — Apple Vision wrapper (PyObjC-based)
 mlx-whisper>=0.4   # whisper fallback when yt-dlp subtitles unavailable
 
 
+# PDF export
+markdown>=3.5
+weasyprint>=60
+
 # Notes generation (API backends — install whichever you use)
 openai>=1.0        # preferredAiBackend=openai or openrouter
 anthropic>=0.25    # preferredAiBackend=anthropic

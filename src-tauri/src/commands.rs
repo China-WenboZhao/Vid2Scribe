@@ -359,15 +359,17 @@ pub async fn export_pdf(
 
     // Run PDF export via Python directly (synchronous, returns error to frontend)
     let python = crate::sidecar::find_python(&state.jobs_dir);
-    let status = std::process::Command::new(&python)
-        .args(["-c", &format!(
-            "import sys; sys.path.insert(0, '{}'); from sidecar import _export_pdf; _export_pdf('{}', '{}')",
-            env!("CARGO_MANIFEST_DIR").replace("/src-tauri", ""),
-            notes_path.replace('\'', "\\'"),
-            dest.replace('\'', "\\'"),
-        )])
-        .output()
-        .map_err(|e| format!("Failed to run PDF export: {}", e))?;
+    let mut cmd = std::process::Command::new(&python);
+    cmd.args(["-c", &format!(
+        "import sys; sys.path.insert(0, '{}'); from sidecar import _export_pdf; _export_pdf('{}', '{}')",
+        env!("CARGO_MANIFEST_DIR").replace("/src-tauri", ""),
+        notes_path.replace('\'', "\\'"),
+        dest.replace('\'', "\\'"),
+    )]);
+    // weasyprint needs pango/gobject — help it find homebrew libs on macOS
+    #[cfg(target_os = "macos")]
+    cmd.env("DYLD_LIBRARY_PATH", "/opt/homebrew/lib:/usr/local/lib");
+    let status = cmd.output().map_err(|e| format!("Failed to run PDF export: {}", e))?;
 
     if !status.status.success() {
         let stderr = String::from_utf8_lossy(&status.stderr);

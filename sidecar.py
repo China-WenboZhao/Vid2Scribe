@@ -43,8 +43,51 @@ _emit_lock = threading.Lock()
 
 
 def _export_pdf(notes_path: str, output_path: str) -> None:
-    """Convert markdown notes to PDF. Not used — PDF export handled by frontend print dialog."""
-    raise RuntimeError("PDF export is handled by the frontend print dialog")
+    """Convert markdown notes to PDF using weasyprint."""
+    import re
+    from pathlib import Path as _Path
+    from urllib.parse import unquote
+
+    md_content = _Path(notes_path).read_text(encoding="utf-8")
+
+    def _fix_url(m):
+        path = unquote(m.group(1))
+        return f"file://{path}"
+    md_content = re.sub(r"vid2scribe://file/([^\s)]+)", _fix_url, md_content)
+
+    try:
+        import markdown
+        from weasyprint import HTML
+    except ImportError:
+        raise RuntimeError("PDF export requires: pip install markdown weasyprint")
+
+    html = markdown.markdown(md_content, extensions=["tables", "fenced_code", "toc"])
+    full_html = f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"/>
+<style>
+@page {{ size: A4; margin: 2cm; }}
+body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        font-size: 10.5pt; line-height: 1.6; color: #1a1a1a; }}
+h1 {{ font-size: 20pt; margin: 0.8em 0 0.4em; border-bottom: 1px solid #eee; padding-bottom: 0.3em; }}
+h2 {{ font-size: 16pt; margin: 0.7em 0 0.3em; border-bottom: 1px solid #eee; padding-bottom: 0.2em; }}
+h3 {{ font-size: 13pt; margin: 0.6em 0 0.2em; }}
+p {{ margin: 0.4em 0; }}
+ul, ol {{ margin: 0.3em 0; padding-left: 1.5em; }}
+li {{ margin: 0.15em 0; }}
+img {{ max-width: 100%; height: auto; margin: 0.5em 0; border-radius: 4px; }}
+code {{ background: #f6f8fa; padding: 0.15em 0.3em; border-radius: 3px; font-size: 9.5pt;
+        font-family: "SF Mono", Menlo, monospace; }}
+pre {{ background: #f6f8fa; padding: 12px; border-radius: 6px; overflow-x: auto;
+       font-size: 9pt; line-height: 1.4; }}
+pre code {{ background: none; padding: 0; }}
+table {{ border-collapse: collapse; width: 100%; margin: 0.5em 0; }}
+th, td {{ border: 1px solid #ddd; padding: 6px 10px; text-align: left; font-size: 9.5pt; }}
+th {{ background: #f6f8fa; font-weight: 600; }}
+hr {{ border: none; border-top: 1px solid #eee; margin: 1em 0; }}
+blockquote {{ border-left: 3px solid #ddd; margin: 0.5em 0; padding: 0.3em 1em; color: #555; }}
+</style></head><body>{html}</body></html>"""
+
+    HTML(string=full_html, base_url=str(_Path(notes_path).parent)).write_pdf(output_path)
 
 
 def emit(event: dict) -> None:
