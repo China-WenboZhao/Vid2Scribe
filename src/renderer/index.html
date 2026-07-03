@@ -5,7 +5,7 @@
     <title>Vid2Scribe</title>
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' asset: https://asset.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: https://asset.localhost; media-src 'self' asset: https://asset.localhost; font-src 'self' data:"
+      content="default-src 'self' asset: https://asset.localhost tauri: ipc:; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: https://asset.localhost; media-src 'self' asset: https://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: tauri: asset: https://asset.localhost"
     />
   </head>
 

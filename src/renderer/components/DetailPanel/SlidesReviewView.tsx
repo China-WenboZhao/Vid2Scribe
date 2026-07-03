@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { convertFileSrc } from '@tauri-apps/api/core'
 import type { Job } from '../../types'
 import { useJobsStore } from '../../store/jobs'
 import {
@@ -215,7 +216,7 @@ export function SlidesReviewView({ job }: Props) {
               >
                 <img
                   className="slide-item-thumb"
-                  src={`vid2scribe://file/${encodeURIComponent(slide.path).replace(/%2F/g, '/')}`}
+                  src={convertFileSrc(slide.path)}
                   alt={`Slide at ${formatTimestamp(slide.timestamp)}`}
                   loading="eager"
                 />
