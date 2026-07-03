@@ -23,7 +23,14 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": {
+          "allow": ["$APPDATA/**", "$HOME/**", "/Users/**", "/tmp/**"],
+          "deny": []
+        }
+      }
     }
   },
   "bundle": {
