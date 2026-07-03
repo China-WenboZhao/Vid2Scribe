@@ -429,7 +429,7 @@ pub async fn download_models(state: State<'_, AppState>, app: AppHandle) -> Resu
     // Download ONNX model if missing
     if !onnx_path.exists() {
         let _ = app.emit("model-download-progress", json!({"model": "onnx", "status": "downloading", "pct": 0}));
-        let onnx_url = "https://huggingface.co/HHousen/lecture2notes/resolve/main/Slide%20Classifier%20Median%20Weights/three-category/slide_classifier.onnx";
+        let onnx_url = "https://huggingface.co/China-WenboZhao/vid2scribe-models/resolve/main/slide_classifier.onnx";
         let output = std::process::Command::new("curl")
             .args(["-sSLf", onnx_url, "-o", &onnx_path.to_string_lossy()])
             .output()
