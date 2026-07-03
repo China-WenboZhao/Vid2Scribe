@@ -10,7 +10,7 @@ use commands::AppState;
 use db::Database;
 use scheduler::ResourceScheduler;
 use serde_json::Value;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 use tokio::sync::mpsc;
 
@@ -49,12 +49,22 @@ fn main() {
                 }
             });
 
-            // Spawn sidecar
+            // Create state with sidecar initially None
+            let settings_path_clone = settings_path.clone();
+            app.manage(AppState {
+                db: database,
+                scheduler: Mutex::new(scheduler),
+                sidecar: Arc::new(tokio::sync::Mutex::new(None)),
+                settings_path,
+                jobs_dir,
+            });
+
+            // Spawn sidecar in background after app is ready
             let resource_dir = app.path().resource_dir().expect("No resource dir");
             let python_bin = sidecar::find_python(&app_data);
             let sidecar_path = sidecar::find_sidecar(&resource_dir);
 
-            let loaded_settings = settings::load_settings(&settings_path);
+            let loaded_settings = settings::load_settings(&settings_path_clone);
             let mut env_vars = vec![
                 ("VENV_PYTHON".to_string(), python_bin.clone()),
                 ("PREFERRED_AI_BACKEND".to_string(), loaded_settings.preferred_ai_backend.clone()),
@@ -70,16 +80,11 @@ fn main() {
                 env_vars.push(("OPENROUTER_API_KEY".to_string(), key.clone()));
             }
 
-            let sidecar_handle = tauri::async_runtime::block_on(async {
-                sidecar::Sidecar::spawn(&python_bin, &sidecar_path, env_vars, event_tx).await
-            });
-
-            app.manage(AppState {
-                db: database,
-                scheduler: Mutex::new(scheduler),
-                sidecar: tokio::sync::Mutex::new(Some(sidecar_handle)),
-                settings_path,
-                jobs_dir,
+            let state = app.state::<AppState>().inner().clone_sidecar_ref();
+            tauri::async_runtime::spawn(async move {
+                let handle = sidecar::Sidecar::spawn(&python_bin, &sidecar_path, env_vars, event_tx).await;
+                let mut guard = state.lock().await;
+                *guard = Some(handle);
             });
 
             Ok(())

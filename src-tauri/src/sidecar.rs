@@ -68,7 +68,7 @@ impl Sidecar {
     }
 }
 
-pub fn find_python(app_dir: &PathBuf) -> String {
+pub fn find_python(_app_dir: &PathBuf) -> String {
     // Check VENV_PYTHON env var
     if let Ok(p) = std::env::var("VENV_PYTHON") {
         if !p.is_empty() {
@@ -76,8 +76,14 @@ pub fn find_python(app_dir: &PathBuf) -> String {
         }
     }
 
-    // Check .venv in project root (dev mode)
-    let venv = app_dir.join(".venv").join("bin").join("python3");
+    // Dev mode: .venv at repo root (one level up from src-tauri)
+    let dev_venv = PathBuf::from("../.venv/bin/python3");
+    if dev_venv.exists() {
+        return dev_venv.canonicalize().unwrap().to_string_lossy().to_string();
+    }
+
+    // Check .venv in app data dir
+    let venv = _app_dir.join(".venv").join("bin").join("python3");
     if venv.exists() {
         return venv.to_string_lossy().to_string();
     }
@@ -93,10 +99,16 @@ pub fn find_sidecar(resource_dir: &PathBuf) -> PathBuf {
         return bundled;
     }
 
-    // Dev mode: repo root
-    let dev = resource_dir.join("../../sidecar.py");
+    // Dev mode: src-tauri is CWD, sidecar.py is one level up (repo root)
+    let dev = PathBuf::from("../sidecar.py");
     if dev.exists() {
         return dev.canonicalize().unwrap_or(dev);
+    }
+
+    // Also try relative to resource_dir
+    let dev2 = resource_dir.join("../../sidecar.py");
+    if dev2.exists() {
+        return dev2.canonicalize().unwrap_or(dev2);
     }
 
     // Fallback

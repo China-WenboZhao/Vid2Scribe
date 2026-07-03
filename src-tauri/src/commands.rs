@@ -10,12 +10,20 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
+use std::sync::Arc;
+
 pub struct AppState {
     pub db: Database,
     pub scheduler: Mutex<ResourceScheduler>,
-    pub sidecar: tokio::sync::Mutex<Option<Sidecar>>,
+    pub sidecar: Arc<tokio::sync::Mutex<Option<Sidecar>>>,
     pub settings_path: PathBuf,
     pub jobs_dir: PathBuf,
+}
+
+impl AppState {
+    pub fn clone_sidecar_ref(&self) -> Arc<tokio::sync::Mutex<Option<Sidecar>>> {
+        self.sidecar.clone()
+    }
 }
 
 // --- Job Commands ---
