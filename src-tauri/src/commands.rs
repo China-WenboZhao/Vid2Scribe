@@ -320,10 +320,11 @@ pub fn save_notes(job_id: String, content: String, state: State<AppState>) -> Re
 
 #[tauri::command]
 pub async fn export_md(app: AppHandle, notes_path: String, default_name: String) -> Result<(), String> {
+    let zip_name = default_name.replace(".md", ".zip");
     let dest = app.dialog()
         .file()
-        .set_file_name(&default_name)
-        .add_filter("Markdown", &["md"])
+        .set_file_name(&zip_name)
+        .add_filter("Zip Archive", &["zip"])
         .blocking_save_file();
 
     let dest = match dest {
@@ -331,7 +332,7 @@ pub async fn export_md(app: AppHandle, notes_path: String, default_name: String)
         None => return Ok(()),
     };
 
-    fs::copy(&notes_path, &dest).map_err(|e| e.to_string())?;
+    export_notes_as_zip(&notes_path, &dest, &default_name)?;
     Ok(())
 }
 
@@ -391,9 +392,10 @@ pub fn export_bulk(job_ids: Vec<String>, target_dir: String, state: State<AppSta
                 let safe_title: String = job.title.chars()
                     .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' })
                     .collect();
-                let filename = format!("{}-{}.md", safe_title.trim(), &id[..6.min(id.len())]);
-                let dest = PathBuf::from(&target_dir).join(filename);
-                let _ = fs::copy(notes_path, dest);
+                let zip_name = format!("{}-{}.zip", safe_title.trim(), &id[..6.min(id.len())]);
+                let zip_path = PathBuf::from(&target_dir).join(zip_name);
+                let md_name = format!("{}.md", safe_title.trim());
+                let _ = export_notes_as_zip(notes_path, &zip_path.to_string_lossy(), &md_name);
             }
         }
     }
@@ -600,4 +602,57 @@ async fn send_start_command(state: &State<'_, AppState>, _app: &AppHandle, job: 
     if let Some(s) = sidecar.as_ref() {
         s.send(&cmd).await;
     }
+}
+
+fn export_notes_as_zip(notes_path: &str, zip_path: &str, md_filename: &str) -> Result<(), String> {
+    use std::io::{Read as _, Write as _};
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
+
+    let md_content = fs::read_to_string(notes_path).map_err(|e| e.to_string())?;
+    let notes_dir = PathBuf::from(notes_path).parent().unwrap().to_path_buf();
+
+    // Find all image references: vid2scribe://file/... or absolute paths to slide PNGs
+    let re = regex::Regex::new(r"vid2scribe://file/([^\s)]+)").unwrap();
+    let mut images: Vec<(String, String)> = vec![]; // (original_url, filename)
+    let mut rewritten_md = md_content.clone();
+
+    for cap in re.captures_iter(&md_content) {
+        let full_match = cap.get(0).unwrap().as_str();
+        let path = urlencoding::decode(cap.get(1).unwrap().as_str())
+            .unwrap_or_default()
+            .to_string();
+        let filename = PathBuf::from(&path)
+            .file_name()
+            .map(|f| f.to_string_lossy().to_string())
+            .unwrap_or_else(|| "image.png".to_string());
+        let relative = format!("slides/{}", filename);
+        rewritten_md = rewritten_md.replace(full_match, &relative);
+        images.push((path, relative));
+    }
+
+    // Create zip
+    let file = fs::File::create(zip_path).map_err(|e| e.to_string())?;
+    let mut zip = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+
+    // Write markdown
+    zip.start_file(md_filename, options).map_err(|e| e.to_string())?;
+    zip.write_all(rewritten_md.as_bytes()).map_err(|e| e.to_string())?;
+
+    // Write images
+    for (abs_path, rel_path) in &images {
+        let img_path = PathBuf::from(abs_path);
+        if img_path.exists() {
+            let mut buf = Vec::new();
+            fs::File::open(&img_path).and_then(|mut f| f.read_to_end(&mut buf)).ok();
+            if !buf.is_empty() {
+                zip.start_file(rel_path, options).map_err(|e| e.to_string())?;
+                zip.write_all(&buf).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    zip.finish().map_err(|e| e.to_string())?;
+    Ok(())
 }
