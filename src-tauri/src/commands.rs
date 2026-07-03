@@ -402,6 +402,75 @@ pub fn export_bulk(job_ids: Vec<String>, target_dir: String, state: State<AppSta
     Ok(())
 }
 
+// --- Model Management Commands ---
+
+#[tauri::command]
+pub fn check_models_ready(state: State<AppState>) -> Result<serde_json::Value, String> {
+    let models_dir = state.jobs_dir.parent().unwrap().join("models");
+    let onnx_ready = models_dir.join("slide_classifier.onnx").exists();
+    let whisper_ready = models_dir.join("whisper-base-mlx").join("weights.npz").exists();
+    Ok(json!({
+        "ready": onnx_ready && whisper_ready,
+        "onnx": onnx_ready,
+        "whisper": whisper_ready,
+    }))
+}
+
+#[tauri::command]
+pub async fn download_models(state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
+
+    let models_dir = state.jobs_dir.parent().unwrap().join("models");
+    fs::create_dir_all(&models_dir).map_err(|e| e.to_string())?;
+
+    let onnx_path = models_dir.join("slide_classifier.onnx");
+    let whisper_dir = models_dir.join("whisper-base-mlx");
+
+    // Download ONNX model if missing
+    if !onnx_path.exists() {
+        let _ = app.emit("model-download-progress", json!({"model": "onnx", "status": "downloading", "pct": 0}));
+        let onnx_url = "https://huggingface.co/HHousen/lecture2notes/resolve/main/Slide%20Classifier%20Median%20Weights/three-category/slide_classifier.onnx";
+        let output = std::process::Command::new("curl")
+            .args(["-sSLf", onnx_url, "-o", &onnx_path.to_string_lossy()])
+            .output()
+            .map_err(|e| format!("Failed to download ONNX model: {}", e))?;
+        if !output.status.success() {
+            return Err("Failed to download slide classifier model".to_string());
+        }
+        let _ = app.emit("model-download-progress", json!({"model": "onnx", "status": "done", "pct": 100}));
+    }
+
+    // Download whisper model if missing
+    if !whisper_dir.join("weights.npz").exists() {
+        let _ = app.emit("model-download-progress", json!({"model": "whisper", "status": "downloading", "pct": 0}));
+        fs::create_dir_all(&whisper_dir).map_err(|e| e.to_string())?;
+
+        // Download from HuggingFace using Python (handles the multi-file repo)
+        let python = crate::sidecar::find_python(&state.jobs_dir);
+        let script = format!(
+            "from huggingface_hub import snapshot_download; snapshot_download('mlx-community/whisper-base-mlx', local_dir='{}')",
+            whisper_dir.to_string_lossy().replace('\'', "\\'")
+        );
+        let output = std::process::Command::new(&python)
+            .args(["-c", &script])
+            .output()
+            .map_err(|e| format!("Failed to download whisper model: {}", e))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("Failed to download whisper model: {}", stderr.lines().last().unwrap_or("unknown error")));
+        }
+        let _ = app.emit("model-download-progress", json!({"model": "whisper", "status": "done", "pct": 100}));
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_models_dir(state: State<AppState>) -> String {
+    let models_dir = state.jobs_dir.parent().unwrap().join("models");
+    models_dir.to_string_lossy().to_string()
+}
+
 // --- Settings Commands ---
 
 #[tauri::command]

@@ -1,38 +1,43 @@
-"""Download and cache the ResNet-34 slide classifier ONNX model."""
+"""Load the ResNet-34 slide classifier ONNX model from app data directory."""
 from __future__ import annotations
 
-import subprocess
+import os
 from pathlib import Path
-
-_MODEL_URL = (
-    "https://huggingface.co/HHousen/lecture2notes/resolve/main/"
-    "Slide%20Classifier%20Median%20Weights/three-category/slide_classifier.onnx"
-)
-_CACHE_DIR = Path(__file__).parent / "_cache"
-_MODEL_PATH = _CACHE_DIR / "slide_classifier.onnx"
 
 _model_cache: dict = {}
 
 
+def _get_models_dir() -> Path:
+    """Get the models directory from MODELS_DIR env var or default app data location."""
+    env_dir = os.environ.get("MODELS_DIR", "")
+    if env_dir:
+        return Path(env_dir)
+    # Fallback: _cache dir next to this file (dev mode)
+    return Path(__file__).parent / "_cache"
+
+
 def get_model_path() -> Path:
-    """Return path to ONNX model, downloading if not cached."""
-    if _MODEL_PATH.exists():
-        return _MODEL_PATH
-    _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["curl", "-sSLf", _MODEL_URL, "-o", str(_MODEL_PATH)],
-        check=True,
+    """Return path to ONNX model. Expects it to already be downloaded by the app."""
+    models_dir = _get_models_dir()
+    model_path = models_dir / "slide_classifier.onnx"
+    if model_path.exists():
+        return model_path
+    # Fallback to _cache for backward compatibility
+    cache_path = Path(__file__).parent / "_cache" / "slide_classifier.onnx"
+    if cache_path.exists():
+        return cache_path
+    raise FileNotFoundError(
+        "Slide classifier model not found. Please run the app setup first."
     )
-    return _MODEL_PATH
 
 
 def get_model():
     """Return loaded ONNX InferenceSession singleton."""
-    key = str(_MODEL_PATH)
+    model_path = get_model_path()
+    key = str(model_path)
     if key in _model_cache:
         return _model_cache[key]
     from .inference import load_model
-    model_path = get_model_path()
     model = load_model(str(model_path))
     _model_cache[key] = model
     return model

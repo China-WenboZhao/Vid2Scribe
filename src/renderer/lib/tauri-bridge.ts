@@ -41,6 +41,10 @@ const bridge = {
   openDirectoryDialog: () => invoke<string | null>('open_directory_dialog'),
   openExternal: (url: string) => invoke('open_external', { url }),
 
+  checkModelsReady: () => invoke<{ ready: boolean; onnx: boolean; whisper: boolean }>('check_models_ready'),
+  downloadModels: () => invoke('download_models'),
+  getModelsDir: () => invoke<string>('get_models_dir'),
+
   onJobEvent: (cb: (event: unknown) => void) => {
     const unlisten = listen('job-event', async (e) => {
       const event = e.payload as { type?: string }

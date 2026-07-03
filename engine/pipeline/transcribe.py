@@ -258,9 +258,18 @@ def _transcribe_with_whisper(
 
     on_progress(job_id, "transcribe", 30, "running speech-to-text (mlx-whisper)...")
 
+    # Use models from MODELS_DIR if set (app data), else HuggingFace download
+    import os
+    models_dir = os.environ.get("MODELS_DIR", "")
+    whisper_path = os.path.join(models_dir, "whisper-base-mlx") if models_dir else ""
+    if whisper_path and os.path.isdir(whisper_path):
+        repo = whisper_path
+    else:
+        repo = "mlx-community/whisper-base-mlx"
+
     result = mlx_whisper.transcribe(
         str(audio_path),
-        path_or_hf_repo="mlx-community/whisper-base-mlx",
+        path_or_hf_repo=repo,
     )
 
     raw_segments = result.get("segments", [])

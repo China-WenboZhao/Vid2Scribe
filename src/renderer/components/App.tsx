@@ -3,6 +3,7 @@ import { TitleBar } from './TitleBar'
 import { ListPanel } from './ListPanel/ListPanel'
 import { DetailPanel } from './DetailPanel/DetailPanel'
 import { SettingsModal } from './SettingsModal/SettingsModal'
+import { SetupPage } from './SetupPage'
 import { useJobsStore } from '../store/jobs'
 import { useSettingsStore } from '../store/settings'
 
@@ -18,6 +19,7 @@ function clamp(v: number, min: number, max: number) {
 export default function App() {
   const { setJobs } = useJobsStore()
   const { setSettings } = useSettingsStore()
+  const [modelsReady, setModelsReady] = useState<boolean | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [listWidth, setListWidth] = useState(() => {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -28,13 +30,18 @@ export default function App() {
   const startWidth = useRef(listWidth)
 
   useEffect(() => {
+    window.vid2scribe.checkModelsReady().then(r => setModelsReady(r.ready))
+  }, [])
+
+  useEffect(() => {
+    if (!modelsReady) return
     window.vid2scribe.getJobs().then(setJobs)
     window.vid2scribe.readSettings().then(setSettings)
     const unsub = window.vid2scribe.onJobEvent(() => {
       window.vid2scribe.getJobs().then(setJobs)
     })
     return unsub
-  }, [])
+  }, [modelsReady])
 
   const onMouseDown = useCallback((e: React.MouseEvent) => {
     dragging.current = true
@@ -67,6 +74,9 @@ export default function App() {
       window.removeEventListener('mouseup', onUp)
     }
   }, [])
+
+  if (modelsReady === null) return null // loading
+  if (!modelsReady) return <SetupPage onComplete={() => setModelsReady(true)} />
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>

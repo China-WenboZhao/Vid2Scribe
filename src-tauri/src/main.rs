@@ -67,9 +67,11 @@ fn main() {
             let python_bin = sidecar::find_python(&app_data);
             let sidecar_path = sidecar::find_sidecar(&resource_dir);
 
+            let models_dir = app_data.join("models");
             let loaded_settings = settings::load_settings(&settings_path_clone);
             let mut env_vars = vec![
                 ("VENV_PYTHON".to_string(), python_bin.clone()),
+                ("MODELS_DIR".to_string(), models_dir.to_string_lossy().to_string()),
                 ("PREFERRED_AI_BACKEND".to_string(), loaded_settings.preferred_ai_backend.clone()),
                 ("YT_DLP_COOKIES_BROWSER".to_string(), loaded_settings.browser_for_cookies.clone()),
             ];
@@ -112,6 +114,9 @@ fn main() {
             commands::open_directory_dialog,
             commands::open_external,
             commands::process_event,
+            commands::check_models_ready,
+            commands::download_models,
+            commands::get_models_dir,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
