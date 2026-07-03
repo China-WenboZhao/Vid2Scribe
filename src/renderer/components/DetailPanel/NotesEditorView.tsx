@@ -5,7 +5,6 @@ import remarkMath from 'remark-math'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import 'katex/dist/katex.min.css'
 import type { Job } from '../../types'
-import { showToast } from '../Toast'
 import './NotesEditorView.css'
 
 function convertImageUrls(md: string): string {
@@ -62,7 +61,7 @@ export function NotesEditorView({ job }: Props) {
     try {
       await window.vid2scribe.exportPdf(job.id, job.title)
     } catch (err) {
-      showToast(`PDF export failed: ${err}`, 'error')
+      alert(`PDF export failed: ${err}`)
     }
   }
 
