@@ -42,11 +42,13 @@ const bridge = {
   openExternal: (url: string) => invoke('open_external', { url }),
 
   onJobEvent: (cb: (event: unknown) => void) => {
-    const unlisten = listen('job-event', (e) => {
+    const unlisten = listen('job-event', async (e) => {
       const event = e.payload as { type?: string }
-      // Only call process_event for state-changing events (not progress/notes_chunk)
+      // Process state-changing events server-side, then notify frontend
       if (event.type && ['stage_start', 'done', 'error', 'title'].includes(event.type)) {
-        invoke('process_event', { event: e.payload }).catch(() => {})
+        await invoke('process_event', { event: e.payload }).catch(err => {
+          console.error('[process_event]', err)
+        })
       }
       cb(e.payload)
     })
