@@ -28,7 +28,7 @@ mlx-whisper>=0.4   # whisper fallback when yt-dlp subtitles unavailable
 
 # PDF export
 markdown>=3.5
-xhtml2pdf>=0.2.11
+weasyprint>=60
 
 # Notes generation (API backends — install whichever you use)
 openai>=1.0        # preferredAiBackend=openai or openrouter
