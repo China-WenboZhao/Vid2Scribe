@@ -1,0 +1,61 @@
+{
+  "$schema": "https://raw.githubusercontent.com/nicholasleblanc/tauri-docs/refs/heads/next/tooling/cli/schema.json",
+  "productName": "Vid2Scribe",
+  "version": "1.0.0",
+  "identifier": "com.vid2scribe.app",
+  "build": {
+    "frontendDist": "../out/renderer",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev:renderer",
+    "beforeBuildCommand": "npm run build:renderer"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "title": "Vid2Scribe",
+        "width": 1024,
+        "height": 680,
+        "minWidth": 800,
+        "minHeight": 560,
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "transparent": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "app"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "../sidecar.py",
+      "../engine/**/*"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  },
+  "plugins": {
+    "dialog": {},
+    "shell": {
+      "open": true
+    },
+    "fs": {
+      "scope": {
+        "allow": ["$APPDATA/**", "$HOME/**", "$TEMP/**"],
+        "deny": []
+      }
+    }
+  }
+}

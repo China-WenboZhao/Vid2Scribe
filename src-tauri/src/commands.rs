@@ -1,0 +1,441 @@
+use crate::db::{self, Database, Job};
+use crate::scheduler::ResourceScheduler;
+use crate::settings::{self, AppSettings};
+use crate::sidecar::Sidecar;
+use serde_json::json;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+use uuid::Uuid;
+
+pub struct AppState {
+    pub db: Database,
+    pub scheduler: Mutex<ResourceScheduler>,
+    pub sidecar: tokio::sync::Mutex<Option<Sidecar>>,
+    pub settings_path: PathBuf,
+    pub jobs_dir: PathBuf,
+}
+
+// --- Job Commands ---
+
+#[tauri::command]
+pub fn get_jobs(state: State<AppState>) -> Vec<Job> {
+    state.db.get_all_jobs()
+}
+
+#[tauri::command]
+pub async fn add_job(url: String, state: State<'_, AppState>, app: AppHandle) -> Result<Job, String> {
+    let id = Uuid::new_v4().to_string();
+    let now = db::now_ms();
+
+    let work_dir = state.jobs_dir.join(&id);
+    fs::create_dir_all(&work_dir).map_err(|e| e.to_string())?;
+
+    let job = Job {
+        id: id.clone(),
+        url: url.clone(),
+        title: url.clone(),
+        state: "running".to_string(),
+        current_stage: Some("download".to_string()),
+        completed_stages: vec![],
+        keyframes: vec![],
+        created_at: now,
+        updated_at: now,
+        error_message: None,
+        notes_path: None,
+        stage_pct: 0,
+    };
+    state.db.insert_job(&job);
+
+    let acquired = {
+        let mut sched = state.scheduler.lock().unwrap();
+        sched.acquire("download", &id, now)
+    };
+
+    if acquired {
+        send_start_command(&state, &app, &job, "download").await;
+    } else {
+        let mut waiting_job = job.clone();
+        waiting_job.state = "waiting".to_string();
+        state.db.update_job(&waiting_job);
+        return Ok(waiting_job);
+    }
+
+    Ok(job)
+}
+
+#[tauri::command]
+pub async fn add_local_video(state: State<'_, AppState>, app: AppHandle) -> Result<Option<Job>, String> {
+    let file_path = app.dialog()
+        .file()
+        .add_filter("Video", &["mp4", "mkv", "webm", "mov", "avi"])
+        .blocking_pick_file();
+
+    let file_path = match file_path {
+        Some(p) => p.to_string(),
+        None => return Ok(None),
+    };
+
+    let id = Uuid::new_v4().to_string();
+    let now = db::now_ms();
+
+    let work_dir = state.jobs_dir.join(&id);
+    fs::create_dir_all(&work_dir).map_err(|e| e.to_string())?;
+
+    let ext = std::path::Path::new(&file_path)
+        .extension()
+        .map(|e| e.to_string_lossy().to_string())
+        .unwrap_or_else(|| "mp4".to_string());
+    let link_name = format!("video.{}", ext);
+    let link_path = work_dir.join(&link_name);
+
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&file_path, &link_path).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    fs::copy(&file_path, &link_path).map_err(|e| e.to_string())?;
+
+    let title = std::path::Path::new(&file_path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "Local Video".to_string());
+
+    let url = format!("file://{}", file_path);
+    let job = Job {
+        id: id.clone(),
+        url,
+        title,
+        state: "running".to_string(),
+        current_stage: Some("extract".to_string()),
+        completed_stages: vec!["download".to_string()],
+        keyframes: vec![],
+        created_at: now,
+        updated_at: now,
+        error_message: None,
+        notes_path: None,
+        stage_pct: 0,
+    };
+    state.db.insert_job(&job);
+
+    let acquired = {
+        let mut sched = state.scheduler.lock().unwrap();
+        sched.acquire("extract", &id, now)
+    };
+
+    if acquired {
+        send_start_command(&state, &app, &job, "extract").await;
+    } else {
+        let mut waiting_job = job.clone();
+        waiting_job.state = "waiting".to_string();
+        state.db.update_job(&waiting_job);
+        return Ok(Some(waiting_job));
+    }
+
+    Ok(Some(job))
+}
+
+#[tauri::command]
+pub async fn delete_job(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let job = state.db.get_job(&id);
+    if let Some(job) = &job {
+        if job.state == "running" {
+            if let Some(stage) = &job.current_stage {
+                let mut sched = state.scheduler.lock().unwrap();
+                sched.remove_active(stage);
+            }
+        } else if job.state == "waiting" {
+            let mut sched = state.scheduler.lock().unwrap();
+            sched.remove_waiting(&id);
+        }
+    }
+
+    let work_dir = state.jobs_dir.join(&id);
+    {
+        let sidecar = state.sidecar.lock().await;
+        if let Some(s) = sidecar.as_ref() {
+            let cmd = json!({"type": "delete", "jobId": id, "workDir": work_dir.to_string_lossy()});
+            s.send(&cmd).await;
+        }
+    }
+
+    state.db.delete_job(&id);
+    let _ = fs::remove_dir_all(&work_dir);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn pause_job(id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let mut job = state.db.get_job(&id).ok_or("Job not found")?;
+
+    if let Some(stage) = &job.current_stage {
+        let mut sched = state.scheduler.lock().unwrap();
+        sched.remove_active(stage);
+    }
+
+    {
+        let sidecar = state.sidecar.lock().await;
+        if let Some(s) = sidecar.as_ref() {
+            s.send(&json!({"type": "pause", "jobId": id})).await;
+        }
+    }
+
+    job.state = "paused".to_string();
+    job.updated_at = db::now_ms();
+    state.db.update_job(&job);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn resume_job(id: String, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
+    let mut job = state.db.get_job(&id).ok_or("Job not found")?;
+    let stage = job.current_stage.clone().unwrap_or_else(|| "download".to_string());
+
+    let acquired = {
+        let mut sched = state.scheduler.lock().unwrap();
+        sched.acquire(&stage, &id, job.created_at)
+    };
+
+    if acquired {
+        job.state = "running".to_string();
+        job.updated_at = db::now_ms();
+        state.db.update_job(&job);
+        send_start_command(&state, &app, &job, &stage).await;
+    } else {
+        job.state = "waiting".to_string();
+        job.updated_at = db::now_ms();
+        state.db.update_job(&job);
+    }
+    Ok(())
+}
+
+// --- Slides Commands ---
+
+#[tauri::command]
+pub fn get_video_path(job_id: String, state: State<AppState>) -> Result<String, String> {
+    let work_dir = state.jobs_dir.join(&job_id);
+    for ext in ["mp4", "mkv", "webm", "mov"] {
+        let p = work_dir.join(format!("video.{}", ext));
+        if p.exists() {
+            return Ok(p.to_string_lossy().to_string());
+        }
+    }
+    Err("No video file found".to_string())
+}
+
+#[tauri::command]
+pub async fn confirm_slides(
+    job_id: String,
+    keyframes: Vec<String>,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), String> {
+    let mut job = state.db.get_job(&job_id).ok_or("Job not found")?;
+
+    let kept: std::collections::HashSet<&str> = keyframes.iter().map(|s| s.as_str()).collect();
+    for existing in &job.keyframes {
+        if !kept.contains(existing.as_str()) {
+            let _ = fs::remove_file(existing);
+        }
+    }
+
+    job.keyframes = keyframes;
+    job.current_stage = Some("transcribe".to_string());
+    job.completed_stages.push("review".to_string());
+    job.updated_at = db::now_ms();
+    state.db.update_job(&job);
+
+    let acquired = {
+        let mut sched = state.scheduler.lock().unwrap();
+        sched.acquire("transcribe", &job_id, job.created_at)
+    };
+
+    if acquired {
+        send_start_command(&state, &app, &job, "transcribe").await;
+    } else {
+        let mut waiting = job.clone();
+        waiting.state = "waiting".to_string();
+        state.db.update_job(&waiting);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn capture_frame(job_id: String, timestamp_sec: f64, state: State<AppState>) -> Result<String, String> {
+    let work_dir = state.jobs_dir.join(&job_id);
+    let video_path = find_video_in_dir(&work_dir)?;
+    let out_name = format!("capture_{:.2}s.png", timestamp_sec);
+    let out_path = work_dir.join(&out_name);
+
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-loglevel", "error",
+            "-ss", &format!("{:.3}", timestamp_sec),
+            "-i", &video_path,
+            "-vframes", "1",
+            "-q:v", "2",
+            "-y", &out_path.to_string_lossy(),
+        ])
+        .status()
+        .map_err(|e| e.to_string())?;
+
+    if !status.success() {
+        return Err("ffmpeg failed to capture frame".to_string());
+    }
+    Ok(out_path.to_string_lossy().to_string())
+}
+
+// --- Notes Commands ---
+
+#[tauri::command]
+pub fn read_notes(job_id: String, state: State<AppState>) -> Result<String, String> {
+    let job = state.db.get_job(&job_id).ok_or("Job not found")?;
+    match &job.notes_path {
+        Some(p) => fs::read_to_string(p).map_err(|e| e.to_string()),
+        None => Ok(String::new()),
+    }
+}
+
+#[tauri::command]
+pub fn save_notes(job_id: String, content: String, state: State<AppState>) -> Result<(), String> {
+    let work_dir = state.jobs_dir.join(&job_id);
+    let notes_path = work_dir.join("notes.md");
+    let tmp = notes_path.with_extension("tmp");
+    fs::write(&tmp, &content).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &notes_path).map_err(|e| e.to_string())?;
+
+    let mut job = state.db.get_job(&job_id).ok_or("Job not found")?;
+    job.notes_path = Some(notes_path.to_string_lossy().to_string());
+    job.updated_at = db::now_ms();
+    state.db.update_job(&job);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn export_md(app: AppHandle, notes_path: String, default_name: String) -> Result<(), String> {
+    let dest = app.dialog()
+        .file()
+        .set_file_name(&default_name)
+        .add_filter("Markdown", &["md"])
+        .blocking_save_file();
+
+    let dest = match dest {
+        Some(p) => p.to_string(),
+        None => return Ok(()),
+    };
+
+    fs::copy(&notes_path, &dest).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn export_pdf(
+    job_id: String,
+    title: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), String> {
+    let default_name = format!("{}.pdf", title);
+    let dest = app.dialog()
+        .file()
+        .set_file_name(&default_name)
+        .add_filter("PDF", &["pdf"])
+        .blocking_save_file();
+
+    let dest = match dest {
+        Some(p) => p.to_string(),
+        None => return Ok(()),
+    };
+
+    let job = state.db.get_job(&job_id).ok_or("Job not found")?;
+    let notes_path = job.notes_path.ok_or("No notes to export")?;
+
+    {
+        let sidecar = state.sidecar.lock().await;
+        if let Some(s) = sidecar.as_ref() {
+            s.send(&json!({
+                "type": "export_pdf",
+                "jobId": job_id,
+                "notesPath": notes_path,
+                "outputPath": dest,
+            })).await;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn export_bulk(job_ids: Vec<String>, target_dir: String, state: State<AppState>) -> Result<(), String> {
+    fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+    for id in job_ids {
+        if let Some(job) = state.db.get_job(&id) {
+            if let Some(notes_path) = &job.notes_path {
+                let safe_title: String = job.title.chars()
+                    .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' })
+                    .collect();
+                let filename = format!("{}-{}.md", safe_title.trim(), &id[..6.min(id.len())]);
+                let dest = PathBuf::from(&target_dir).join(filename);
+                let _ = fs::copy(notes_path, dest);
+            }
+        }
+    }
+    Ok(())
+}
+
+// --- Settings Commands ---
+
+#[tauri::command]
+pub fn read_settings(state: State<AppState>) -> AppSettings {
+    settings::load_settings(&state.settings_path)
+}
+
+#[tauri::command]
+pub fn write_settings(settings_val: AppSettings, state: State<AppState>) -> Result<(), String> {
+    settings::save_settings(&state.settings_path, &settings_val);
+    Ok(())
+}
+
+// --- Dialog/Shell Commands ---
+
+#[tauri::command]
+pub fn open_directory_dialog(app: AppHandle) -> Result<Option<String>, String> {
+    let path = app.dialog().file().blocking_pick_folder();
+    Ok(path.map(|p| p.to_string()))
+}
+
+#[tauri::command]
+pub fn open_external(url: String) -> Result<(), String> {
+    open::that(&url).map_err(|e| e.to_string())
+}
+
+// --- Helpers ---
+
+fn find_video_in_dir(work_dir: &PathBuf) -> Result<String, String> {
+    for ext in ["mp4", "mkv", "webm", "mov"] {
+        let p = work_dir.join(format!("video.{}", ext));
+        if p.exists() {
+            return Ok(p.to_string_lossy().to_string());
+        }
+    }
+    Err("No video file found".to_string())
+}
+
+async fn send_start_command(state: &State<'_, AppState>, _app: &AppHandle, job: &Job, stage: &str) {
+    let work_dir = state.jobs_dir.join(&job.id);
+    let loaded_settings = settings::load_settings(&state.settings_path);
+
+    let cmd = json!({
+        "type": "start",
+        "jobId": job.id,
+        "stage": stage,
+        "workDir": work_dir.to_string_lossy(),
+        "url": job.url,
+        "keyframes": job.keyframes,
+        "browserForCookies": loaded_settings.browser_for_cookies,
+    });
+
+    let sidecar = state.sidecar.lock().await;
+    if let Some(s) = sidecar.as_ref() {
+        s.send(&cmd).await;
+    }
+}

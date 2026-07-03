@@ -24,3 +24,4 @@ __pycache__/
 # Build artifacts
 tsconfig.*.tsbuildinfo
 engine/slide_classifier/_cache/
+src-tauri/target/
