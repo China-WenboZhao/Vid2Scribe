@@ -357,16 +357,21 @@ pub async fn export_pdf(
     let job = state.db.get_job(&job_id).ok_or("Job not found")?;
     let notes_path = job.notes_path.ok_or("No notes to export")?;
 
-    {
-        let sidecar = state.sidecar.lock().await;
-        if let Some(s) = sidecar.as_ref() {
-            s.send(&json!({
-                "type": "export_pdf",
-                "jobId": job_id,
-                "notesPath": notes_path,
-                "outputPath": dest,
-            })).await;
-        }
+    // Run PDF export via Python directly (synchronous, returns error to frontend)
+    let python = crate::sidecar::find_python(&state.jobs_dir);
+    let status = std::process::Command::new(&python)
+        .args(["-c", &format!(
+            "import sys; sys.path.insert(0, '{}'); from sidecar import _export_pdf; _export_pdf('{}', '{}')",
+            env!("CARGO_MANIFEST_DIR").replace("/src-tauri", ""),
+            notes_path.replace('\'', "\\'"),
+            dest.replace('\'', "\\'"),
+        )])
+        .output()
+        .map_err(|e| format!("Failed to run PDF export: {}", e))?;
+
+    if !status.status.success() {
+        let stderr = String::from_utf8_lossy(&status.stderr);
+        return Err(format!("PDF export failed: {}", stderr.trim()));
     }
     Ok(())
 }
@@ -514,10 +519,6 @@ pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHan
         "error" => {
             let message = event.get("message").and_then(|v| v.as_str()).unwrap_or("Unknown error");
             if let Some(mut job) = state.db.get_job(&job_id) {
-                // Don't regress a completed job (e.g. export failure after pipeline is done)
-                if job.state == "done" {
-                    return Ok(());
-                }
                 if let Some(stage) = &job.current_stage {
                     let mut sched = state.scheduler.lock().await;
                     sched.remove_active(stage);
