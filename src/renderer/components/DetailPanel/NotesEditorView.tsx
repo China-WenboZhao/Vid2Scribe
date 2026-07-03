@@ -61,7 +61,8 @@ export function NotesEditorView({ job }: Props) {
     try {
       await window.vid2scribe.exportPdf(job.id, job.title)
     } catch (err) {
-      alert(`PDF export failed: ${err}`)
+      const { message } = await import('@tauri-apps/plugin-dialog')
+      message(`${err}`, { title: 'PDF Export Failed', kind: 'error' })
     }
   }
 
