@@ -366,6 +366,7 @@ pub async fn export_pdf(
             notes_path.replace('\'', "\\'"),
             dest.replace('\'', "\\'"),
         )])
+        .env("DYLD_LIBRARY_PATH", "/opt/homebrew/lib")
         .output()
         .map_err(|e| format!("Failed to run PDF export: {}", e))?;
 
