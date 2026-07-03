@@ -175,7 +175,7 @@ def run_preprocess(
                 continue
             feat = feature_store.get(idx)
             if feat is None:
-                feat = np.zeros(512, dtype=np.float32)
+                feat = np.zeros(1024, dtype=np.float32)
             out.append(_Frame(index=idx, timestamp=ts, path=frame_paths[idx], cnn_feat=feat))
         return out
 

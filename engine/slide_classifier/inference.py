@@ -1,75 +1,76 @@
-"""Inference helpers for the lecture2notes ResNet-34 slide classifier.
+"""Inference for the ResNet-34 slide classifier using ONNX Runtime.
 
-Original: https://github.com/HHousen/lecture2notes (MIT License)
-Stripped to inference-only functions.
+Replaces the original PyTorch-based inference with a lightweight ONNX Runtime
+backend. Same public API: get_prediction() returns (class_name, class_idx, probs, features).
 """
 import threading
 
-import torch
-import torch.nn as nn
-import torchvision.models as models
-import torchvision.transforms as transforms
+import numpy as np
+import onnxruntime as ort
+from PIL import Image
 
-from .custom_nnmodules import AdaptiveConcatPool2d  # noqa: F401 — needed by checkpoint unpickling
-from .slide_classifier_pytorch import SlideClassifier  # noqa: F401
+CLASSES = ["other", "presenter_slide", "slide"]
+INPUT_SIZE = 224
+_IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+_IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
-_sm = torch.nn.Softmax(dim=1)
-# The model singleton is shared across threads (one per concurrent job). The
-# forward hook writes to a closure attribute (_copy.out) that would be
-# overwritten by another thread's inference mid-call. Serialize all inference
-# through a single lock so each hook read-back sees its own output.
 _inference_lock = threading.Lock()
 
 
-def load_model(model_path: str):
-    """Load SlideClassifier from a pytorch-lightning checkpoint."""
-    # pretrained=False skips downloading ImageNet weights that get immediately
-    # overwritten by the checkpoint anyway — all final weights are in the .ckpt.
-    model = SlideClassifier.load_from_checkpoint(model_path, weights_only=False, pretrained=False)
-    model.eval()
-    return model
+def load_model(model_path: str) -> ort.InferenceSession:
+    """Load the ONNX slide classifier model."""
+    return ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
 
 
-def transform_image(image, input_size: int = 224):
-    t = transforms.Compose([
-        transforms.Resize(input_size),
-        transforms.CenterCrop(input_size),
-        transforms.ToTensor(),
-        transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
-    ])
-    return t(image).unsqueeze(0)
+def transform_image(image: Image.Image, input_size: int = INPUT_SIZE) -> np.ndarray:
+    """Preprocess a PIL image to model input tensor (1, 3, 224, 224)."""
+    # Resize shortest side to input_size, then center crop
+    w, h = image.size
+    scale = input_size / min(w, h)
+    new_w, new_h = int(w * scale), int(h * scale)
+    image = image.resize((new_w, new_h), Image.BILINEAR)
+
+    # Center crop
+    left = (new_w - input_size) // 2
+    top = (new_h - input_size) // 2
+    image = image.crop((left, top, left + input_size, top + input_size))
+
+    # To float32 array, normalize
+    arr = np.asarray(image, dtype=np.float32) / 255.0
+    arr = (arr - _IMAGENET_MEAN) / _IMAGENET_STD
+    # HWC -> CHW, add batch dim
+    arr = arr.transpose(2, 0, 1)[np.newaxis, ...]
+    return arr
 
 
-def get_prediction(model, image, percent: bool = False, extract_features: bool = True):
+def get_prediction(
+    model: ort.InferenceSession,
+    image: Image.Image,
+    percent: bool = False,
+    extract_features: bool = True,
+):
     """Run inference on a PIL image.
 
     Returns (class_name, class_idx, probs_dict, features_array).
-    features_array is the 512-dim penultimate layer output (numpy array).
+    features_array is the 1024-dim penultimate layer output (numpy array).
     """
-    tensor = transform_image(image, model.hparams.input_size)
+    tensor = transform_image(image, INPUT_SIZE)
 
     with _inference_lock:
-        if extract_features:
-            def _copy(m, i, o):
-                _copy.out = torch.clone(o.data).detach().cpu().squeeze()
+        outputs = model.run(None, {"image": tensor})
 
-            if model.hparams.arch.startswith("efficientnet"):
-                hook = model.classification_model._avg_pooling.register_forward_hook(_copy)
-            else:
-                hook = model.classification_model[2].register_forward_hook(_copy)
+    logits = outputs[0][0]  # (3,)
+    features = outputs[1][0] if extract_features else None  # (1024,)
 
-        outputs = model.forward(tensor)
+    # Softmax
+    exp = np.exp(logits - logits.max())
+    probs = exp / exp.sum()
 
-        if extract_features:
-            hook.remove()
-            extracted_features = _copy.out.numpy().copy()
-        else:
-            extracted_features = None
-
-    _, y_hat = outputs.max(1)
-    probs = _sm(outputs).cpu().detach().numpy().tolist()[0]
     if percent:
-        probs = [p * 100 for p in probs]
-    probs = dict(zip(model.hparams.classes, probs))
-    class_name = model.hparams.classes[int(y_hat.item())]
-    return class_name, int(y_hat.item()), probs, extracted_features
+        probs = probs * 100.0
+
+    class_idx = int(np.argmax(logits))
+    class_name = CLASSES[class_idx]
+    probs_dict = dict(zip(CLASSES, probs.tolist()))
+
+    return class_name, class_idx, probs_dict, features

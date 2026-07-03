@@ -10,10 +10,8 @@
 # ffmpeg is required (frame sampling, keyframe extraction, frame capture).
 # tesseract is the OCR fallback; on macOS, Apple Vision is used by default.
 
-# Frame classification (ResNet-34 slide classifier)
-torch>=2.0
-torchvision>=0.15
-pytorch-lightning>=2.0
+# Frame classification (ResNet-34 slide classifier, ONNX Runtime)
+onnxruntime>=1.17
 Pillow>=10.0
 numpy>=1.24
 
