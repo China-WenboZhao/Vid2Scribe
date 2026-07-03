@@ -570,12 +570,17 @@ async fn send_start_command(state: &State<'_, AppState>, _app: &AppHandle, job: 
     let work_dir = state.jobs_dir.join(&job.id);
     let loaded_settings = settings::load_settings(&state.settings_path);
 
+    // Find video file in work dir for stages that need it
+    let video_path = find_video_in_dir(&work_dir).unwrap_or_default();
+
     let cmd = json!({
         "type": "start",
         "jobId": job.id,
         "stage": stage,
         "workDir": work_dir.to_string_lossy(),
         "url": job.url,
+        "videoPath": video_path,
+        "title": job.title,
         "keyframes": job.keyframes,
         "browserForCookies": loaded_settings.browser_for_cookies,
     });
