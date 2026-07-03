@@ -494,7 +494,7 @@ pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHan
                             acquire_and_start(&mut job, "transcribe", &state, &app).await;
                         } else {
                             job.current_stage = Some("review".to_string());
-                            job.state = "review".to_string();
+                            job.state = "needs_review".to_string();
                             job.updated_at = db::now_ms();
                             state.db.update_job(&job);
                         }

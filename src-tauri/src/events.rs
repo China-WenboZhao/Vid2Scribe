@@ -121,7 +121,7 @@ async fn handle_done(event: &Value, job_id: &str, state: &Arc<AppState>) {
             } else {
                 // Wait for user review
                 job.current_stage = Some("review".to_string());
-                job.state = "review".to_string();
+                job.state = "needs_review".to_string();
                 job.updated_at = db::now_ms();
                 state.db.update_job(&job);
             }
