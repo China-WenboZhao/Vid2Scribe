@@ -161,9 +161,9 @@ export function SlidesReviewView({ job }: Props) {
             {videoUrl ? (
               <video
                 ref={videoRef}
-                src={videoUrl}
+                src={videoUrl + '#t=0.1'}
                 controls
-                preload="metadata"
+                preload="auto"
               />
             ) : (
               <div className="slides-video-placeholder">
