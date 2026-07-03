@@ -319,7 +319,7 @@ pub fn save_notes(job_id: String, content: String, state: State<AppState>) -> Re
 }
 
 #[tauri::command]
-pub fn export_md(app: AppHandle, notes_path: String, default_name: String) -> Result<(), String> {
+pub async fn export_md(app: AppHandle, notes_path: String, default_name: String) -> Result<(), String> {
     let dest = app.dialog()
         .file()
         .set_file_name(&default_name)
@@ -416,7 +416,7 @@ pub fn write_settings(settings_val: AppSettings, state: State<AppState>) -> Resu
 // --- Dialog/Shell Commands ---
 
 #[tauri::command]
-pub fn open_directory_dialog(app: AppHandle) -> Result<Option<String>, String> {
+pub async fn open_directory_dialog(app: AppHandle) -> Result<Option<String>, String> {
     let path = app.dialog().file().blocking_pick_folder();
     Ok(path.map(|p| p.to_string()))
 }
