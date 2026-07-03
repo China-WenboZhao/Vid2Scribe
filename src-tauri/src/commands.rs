@@ -2,7 +2,7 @@ use crate::db::{self, Database, Job};
 use crate::scheduler::ResourceScheduler;
 use crate::settings::{self, AppSettings};
 use crate::sidecar::Sidecar;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
@@ -413,6 +413,145 @@ pub fn open_directory_dialog(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn open_external(url: String) -> Result<(), String> {
     open::that(&url).map_err(|e| e.to_string())
+}
+
+// --- Event Processing (called by frontend on each sidecar event) ---
+
+#[tauri::command]
+pub async fn process_event(event: Value, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
+    let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
+    let job_id = event.get("jobId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+
+    if job_id.is_empty() { return Ok(()); }
+
+    match event_type {
+        "stage_start" => {
+            let stage = event.get("stage").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some(mut job) = state.db.get_job(&job_id) {
+                job.current_stage = Some(stage.to_string());
+                job.stage_pct = 0;
+                job.updated_at = db::now_ms();
+                state.db.update_job(&job);
+            }
+        }
+        "title" => {
+            let title = event.get("title").and_then(|v| v.as_str()).unwrap_or("");
+            if !title.is_empty() {
+                state.db.update_title(&job_id, title, db::now_ms());
+            }
+        }
+        "progress" => {
+            let pct = event.get("pct").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            state.db.update_stage_pct(&job_id, pct, db::now_ms());
+        }
+        "done" => {
+            if let Some(mut job) = state.db.get_job(&job_id) {
+                let current_stage = job.current_stage.clone().unwrap_or_default();
+
+                // Release slot
+                {
+                    let mut sched = state.scheduler.lock().await;
+                    if let Some(waiter) = sched.release(&current_stage) {
+                        // Promote waiter
+                        if let Some(mut wjob) = state.db.get_job(&waiter.job_id) {
+                            wjob.state = "running".to_string();
+                            wjob.updated_at = db::now_ms();
+                            state.db.update_job(&wjob);
+                            send_start_command(&state, &app, &wjob, &current_stage).await;
+                        }
+                    }
+                }
+
+                // Mark stage completed
+                if !job.completed_stages.contains(&current_stage) {
+                    job.completed_stages.push(current_stage.clone());
+                }
+
+                // Handle stage-specific data
+                if current_stage == "extract" {
+                    if let Some(kf) = event.get("keyframes").and_then(|v| v.as_array()) {
+                        job.keyframes = kf.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+                    }
+                }
+                if current_stage == "generate" {
+                    if let Some(np) = event.get("notesPath").and_then(|v| v.as_str()) {
+                        job.notes_path = Some(np.to_string());
+                    }
+                    job.state = "done".to_string();
+                    job.current_stage = None;
+                    job.updated_at = db::now_ms();
+                    state.db.update_job(&job);
+                    return Ok(());
+                }
+
+                // Advance to next stage
+                let next = next_stage(&current_stage);
+                match next.as_deref() {
+                    Some("review") => {
+                        let s = settings::load_settings(&state.settings_path);
+                        if s.skip_slides_review {
+                            job.completed_stages.push("review".to_string());
+                            acquire_and_start(&mut job, "transcribe", &state, &app).await;
+                        } else {
+                            job.current_stage = Some("review".to_string());
+                            job.state = "review".to_string();
+                            job.updated_at = db::now_ms();
+                            state.db.update_job(&job);
+                        }
+                    }
+                    Some(stage) => {
+                        acquire_and_start(&mut job, stage, &state, &app).await;
+                    }
+                    None => {
+                        job.state = "done".to_string();
+                        job.current_stage = None;
+                        job.updated_at = db::now_ms();
+                        state.db.update_job(&job);
+                    }
+                }
+            }
+        }
+        "error" => {
+            let message = event.get("message").and_then(|v| v.as_str()).unwrap_or("Unknown error");
+            if let Some(mut job) = state.db.get_job(&job_id) {
+                if let Some(stage) = &job.current_stage {
+                    let mut sched = state.scheduler.lock().await;
+                    sched.remove_active(stage);
+                }
+                job.state = "error".to_string();
+                job.error_message = Some(message.to_string());
+                job.updated_at = db::now_ms();
+                state.db.update_job(&job);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+async fn acquire_and_start(job: &mut Job, stage: &str, state: &State<'_, AppState>, app: &AppHandle) {
+    let acquired = {
+        let mut sched = state.scheduler.lock().await;
+        sched.acquire(stage, &job.id, job.created_at)
+    };
+    if acquired {
+        job.current_stage = Some(stage.to_string());
+        job.state = "running".to_string();
+        job.updated_at = db::now_ms();
+        state.db.update_job(job);
+        send_start_command(state, app, job, stage).await;
+    } else {
+        job.current_stage = Some(stage.to_string());
+        job.state = "waiting".to_string();
+        job.updated_at = db::now_ms();
+        state.db.update_job(job);
+    }
+}
+
+fn next_stage(current: &str) -> Option<String> {
+    let order = ["download", "extract", "review", "transcribe", "generate"];
+    let pos = order.iter().position(|&s| s == current)?;
+    order.get(pos + 1).map(|s| s.to_string())
 }
 
 // --- Helpers ---

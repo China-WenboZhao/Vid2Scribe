@@ -43,23 +43,21 @@ fn main() {
 
             // Create state as Arc for sharing between Tauri and event loop
             let settings_path_clone = settings_path.clone();
-            let app_state = Arc::new(AppState {
+            let sidecar_arc = Arc::new(tokio::sync::Mutex::new(None));
+
+            app.manage(AppState {
                 db: database,
                 scheduler: tokio::sync::Mutex::new(scheduler),
-                sidecar: Arc::new(tokio::sync::Mutex::new(None)),
+                sidecar: sidecar_arc.clone(),
                 settings_path,
                 jobs_dir,
             });
 
-            app.manage(app_state.clone());
-
             let app_handle = app.handle().clone();
-            let event_state = app_state.clone();
 
-            // Process sidecar events: update DB, advance pipeline, then forward to frontend
+            // Forward sidecar events to frontend; event processing done via commands
             tauri::async_runtime::spawn(async move {
                 while let Some(event) = event_rx.recv().await {
-                    events::handle_sidecar_event(&event, &event_state).await;
                     let _ = app_handle.emit("job-event", &event);
                 }
             });
@@ -85,7 +83,7 @@ fn main() {
                 env_vars.push(("OPENROUTER_API_KEY".to_string(), key.clone()));
             }
 
-            let sidecar_ref = app_state.sidecar.clone();
+            let sidecar_ref = sidecar_arc.clone();
             tauri::async_runtime::spawn(async move {
                 let handle = sidecar::Sidecar::spawn(&python_bin, &sidecar_path, env_vars, event_tx).await;
                 let mut guard = sidecar_ref.lock().await;
@@ -113,6 +111,7 @@ fn main() {
             commands::write_settings,
             commands::open_directory_dialog,
             commands::open_external,
+            commands::process_event,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

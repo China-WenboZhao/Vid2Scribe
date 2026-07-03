@@ -42,7 +42,12 @@ const bridge = {
   openExternal: (url: string) => invoke('open_external', { url }),
 
   onJobEvent: (cb: (event: unknown) => void) => {
-    const unlisten = listen('job-event', (e) => cb(e.payload))
+    const unlisten = listen('job-event', (e) => {
+      // Process event server-side (DB updates, pipeline advancement)
+      invoke('process_event', { event: e.payload }).catch(() => {})
+      // Forward to frontend callback
+      cb(e.payload)
+    })
     return () => { unlisten.then(f => f()) }
   },
 }
