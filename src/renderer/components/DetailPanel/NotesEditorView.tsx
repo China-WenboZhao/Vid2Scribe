@@ -2,9 +2,17 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import MDEditor from '@uiw/react-md-editor'
 import rehypeKatex from 'rehype-katex'
 import remarkMath from 'remark-math'
+import { convertFileSrc } from '@tauri-apps/api/core'
 import 'katex/dist/katex.min.css'
 import type { Job } from '../../types'
 import './NotesEditorView.css'
+
+function convertImageUrls(md: string): string {
+  return md.replace(/vid2scribe:\/\/file\/([^\s)]+)/g, (_match, path) => {
+    const decoded = decodeURIComponent(path)
+    return convertFileSrc(decoded)
+  })
+}
 
 interface Props {
   job: Job
@@ -17,7 +25,7 @@ export function NotesEditorView({ job }: Props) {
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    window.vid2scribe.readNotes(job.id).then(setContent)
+    window.vid2scribe.readNotes(job.id).then(md => setContent(convertImageUrls(md)))
   }, [job.id])
 
   // Cancel pending auto-save on unmount

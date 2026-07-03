@@ -44,8 +44,17 @@ _emit_lock = threading.Lock()
 
 def _export_pdf(notes_path: str, output_path: str) -> None:
     """Convert markdown notes to PDF."""
+    import re
     from pathlib import Path as _Path
+    from urllib.parse import unquote
+
     md_content = _Path(notes_path).read_text(encoding="utf-8")
+
+    # Convert vid2scribe://file/ URLs to local file:// paths for image embedding
+    def _fix_url(m):
+        path = unquote(m.group(1))
+        return f"file://{path}"
+    md_content = re.sub(r"vid2scribe://file/([^\s)]+)", _fix_url, md_content)
 
     try:
         import markdown
@@ -57,12 +66,14 @@ def _export_pdf(notes_path: str, output_path: str) -> None:
     full_html = f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"/>
 <style>
-body {{ font-family: -apple-system, sans-serif; font-size: 12pt; line-height: 1.6; margin: 2cm; }}
-h1 {{ font-size: 20pt; }} h2 {{ font-size: 16pt; }} h3 {{ font-size: 14pt; }}
-code {{ background: #f4f4f4; padding: 2px 4px; border-radius: 3px; font-size: 10pt; }}
-pre {{ background: #f4f4f4; padding: 12px; border-radius: 6px; overflow-x: auto; }}
+body {{ font-family: -apple-system, sans-serif; font-size: 11pt; line-height: 1.5; margin: 1.5cm; }}
+h1 {{ font-size: 18pt; margin-top: 12pt; }} h2 {{ font-size: 15pt; margin-top: 10pt; }} h3 {{ font-size: 13pt; }}
+p {{ margin: 6pt 0; }}
+img {{ max-width: 100%; height: auto; margin: 8pt 0; }}
+code {{ background: #f4f4f4; padding: 1px 3px; border-radius: 2px; font-size: 9pt; }}
+pre {{ background: #f4f4f4; padding: 8px; border-radius: 4px; font-size: 9pt; white-space: pre-wrap; }}
 table {{ border-collapse: collapse; width: 100%; }}
-th, td {{ border: 1px solid #ddd; padding: 8px; text-align: left; }}
+th, td {{ border: 1px solid #ddd; padding: 6px; text-align: left; font-size: 10pt; }}
 th {{ background: #f4f4f4; }}
 </style></head><body>{html}</body></html>"""
 
