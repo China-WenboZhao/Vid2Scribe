@@ -43,9 +43,11 @@ const bridge = {
 
   onJobEvent: (cb: (event: unknown) => void) => {
     const unlisten = listen('job-event', (e) => {
-      // Process event server-side (DB updates, pipeline advancement)
-      invoke('process_event', { event: e.payload }).catch(() => {})
-      // Forward to frontend callback
+      const event = e.payload as { type?: string }
+      // Only call process_event for state-changing events (not progress/notes_chunk)
+      if (event.type && ['stage_start', 'done', 'error', 'title'].includes(event.type)) {
+        invoke('process_event', { event: e.payload }).catch(() => {})
+      }
       cb(e.payload)
     })
     return () => { unlisten.then(f => f()) }

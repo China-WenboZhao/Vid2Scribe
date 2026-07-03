@@ -53,10 +53,20 @@ impl Sidecar {
             let reader = BufReader::new(stdout);
             let mut lines = reader.lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                if let Ok(event) = serde_json::from_str::<Value>(&line) {
-                    let _ = event_tx.send(event);
+                if line.is_empty() {
+                    continue;
+                }
+                match serde_json::from_str::<Value>(&line) {
+                    Ok(event) => {
+                        eprintln!("[sidecar] event: {}", event.get("type").and_then(|v| v.as_str()).unwrap_or("?"));
+                        let _ = event_tx.send(event);
+                    }
+                    Err(e) => {
+                        eprintln!("[sidecar] parse error: {} on line: {}", e, &line[..line.len().min(100)]);
+                    }
                 }
             }
+            eprintln!("[sidecar] stdout reader exited");
         });
 
         Self { stdin_tx, _child: child }
