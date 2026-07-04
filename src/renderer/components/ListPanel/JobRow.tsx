@@ -51,7 +51,7 @@ export function JobRow({ job, bulkMode, checked, onCheck }: Props) {
           if (fmt === 'pdf') {
             await window.vid2scribe.exportPdf(job.id, job.title)
           } else {
-            const targetDir = settings.exportDirectory || await window.vid2scribe.openDirectoryDialog()
+            const targetDir = await window.vid2scribe.openDirectoryDialog()
             if (!targetDir) return
             await window.vid2scribe.exportBulk([job.id], targetDir)
           }

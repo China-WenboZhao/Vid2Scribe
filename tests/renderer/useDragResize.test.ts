@@ -45,7 +45,7 @@ describe('useDragResize', () => {
 
     // Simulate mousedown
     act(() => {
-      result.current.onMouseDown({ clientX: 200 } as React.MouseEvent)
+      result.current.onMouseDown({ clientX: 200, preventDefault: () => {} } as unknown as React.MouseEvent)
     })
 
     // Simulate mousemove
@@ -62,7 +62,7 @@ describe('useDragResize', () => {
     )
 
     act(() => {
-      result.current.onMouseDown({ clientX: 200 } as React.MouseEvent)
+      result.current.onMouseDown({ clientX: 200, preventDefault: () => {} } as unknown as React.MouseEvent)
     })
 
     act(() => {
@@ -78,7 +78,7 @@ describe('useDragResize', () => {
     )
 
     act(() => {
-      result.current.onMouseDown({ clientX: 200 } as React.MouseEvent)
+      result.current.onMouseDown({ clientX: 200, preventDefault: () => {} } as unknown as React.MouseEvent)
     })
 
     act(() => {
@@ -94,7 +94,7 @@ describe('useDragResize', () => {
     )
 
     act(() => {
-      result.current.onMouseDown({ clientX: 200 } as React.MouseEvent)
+      result.current.onMouseDown({ clientX: 200, preventDefault: () => {} } as unknown as React.MouseEvent)
     })
 
     // Moving right with direction=left should decrease width
@@ -111,7 +111,7 @@ describe('useDragResize', () => {
     )
 
     act(() => {
-      result.current.onMouseDown({ clientX: 200 } as React.MouseEvent)
+      result.current.onMouseDown({ clientX: 200, preventDefault: () => {} } as unknown as React.MouseEvent)
     })
 
     act(() => {

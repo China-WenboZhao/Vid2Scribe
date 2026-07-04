@@ -21,9 +21,9 @@ pub struct AppSettings {
     #[serde(default = "default_backend")]
     pub preferred_ai_backend: String,
     #[serde(default)]
-    pub api_keys: ApiKeys,
+    pub advanced_notes_generation: bool,
     #[serde(default)]
-    pub export_directory: String,
+    pub api_keys: ApiKeys,
     #[serde(default = "default_export_format")]
     pub quick_export_format: String,
     #[serde(default = "default_browser")]
@@ -39,8 +39,8 @@ impl Default for AppSettings {
         Self {
             skip_slides_review: false,
             preferred_ai_backend: default_backend(),
+            advanced_notes_generation: false,
             api_keys: ApiKeys { anthropic: None, openai: None, openrouter: None },
-            export_directory: String::new(),
             quick_export_format: default_export_format(),
             browser_for_cookies: default_browser(),
         }
@@ -87,7 +87,6 @@ mod tests {
         assert!(settings.api_keys.anthropic.is_none());
         assert!(settings.api_keys.openai.is_none());
         assert!(settings.api_keys.openrouter.is_none());
-        assert_eq!(settings.export_directory, "");
         assert_eq!(settings.quick_export_format, "md");
         assert_eq!(settings.browser_for_cookies, "chrome");
     }
@@ -98,12 +97,12 @@ mod tests {
         let settings = AppSettings {
             skip_slides_review: true,
             preferred_ai_backend: "openai".to_string(),
+            advanced_notes_generation: false,
             api_keys: ApiKeys {
                 anthropic: Some("sk-ant-test".to_string()),
                 openai: None,
                 openrouter: None,
             },
-            export_directory: "/tmp/export".to_string(),
             quick_export_format: "pdf".to_string(),
             browser_for_cookies: "firefox".to_string(),
         };
@@ -115,7 +114,6 @@ mod tests {
         assert_eq!(loaded.preferred_ai_backend, "openai");
         assert_eq!(loaded.api_keys.anthropic.as_deref(), Some("sk-ant-test"));
         assert!(loaded.api_keys.openai.is_none());
-        assert_eq!(loaded.export_directory, "/tmp/export");
         assert_eq!(loaded.quick_export_format, "pdf");
         assert_eq!(loaded.browser_for_cookies, "firefox");
 
@@ -155,7 +153,6 @@ mod tests {
         assert_eq!(settings.preferred_ai_backend, "auto");
         assert_eq!(settings.quick_export_format, "md");
         assert_eq!(settings.browser_for_cookies, "chrome");
-        assert_eq!(settings.export_directory, "");
 
         std::fs::remove_file(&path).ok();
     }

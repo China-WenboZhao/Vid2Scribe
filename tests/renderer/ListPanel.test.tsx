@@ -25,7 +25,7 @@ beforeEach(() => {
     openExternal: vi.fn(),
     exportPdf: vi.fn().mockResolvedValue(null),
     exportBulk: vi.fn().mockResolvedValue([]),
-    openDirectoryDialog: vi.fn().mockResolvedValue(null),
+    openDirectoryDialog: vi.fn().mockResolvedValue('/tmp/out'),
   })
 })
 
@@ -105,7 +105,7 @@ describe('ListPanel', () => {
     ]
     useJobsStore.setState({ jobs, activeFilter: 'all' })
     useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, quickExportFormat: 'md', exportDirectory: '/tmp/out' },
+      settings: { ...DEFAULT_SETTINGS, quickExportFormat: 'md' },
     })
 
     render(<ListPanel width={260} />)
@@ -181,30 +181,6 @@ describe('ListPanel', () => {
     expect(screen.queryByText('selected')).not.toBeInTheDocument()
   })
 
-  it('bulk export (md) prompts for directory when exportDirectory is empty', async () => {
-    const jobs = [
-      makeJob({ id: 'j1', title: 'Video A', state: 'done', currentStage: null }),
-    ]
-    useJobsStore.setState({ jobs, activeFilter: 'all' })
-    useSettingsStore.setState({
-      settings: { ...DEFAULT_SETTINGS, quickExportFormat: 'md', exportDirectory: '' },
-    })
-    ;(window.vid2scribe.openDirectoryDialog as ReturnType<typeof vi.fn>).mockResolvedValue('/picked/dir')
-
-    render(<ListPanel width={260} />)
-
-    const row1 = screen.getByText('Video A').parentElement!.parentElement!.parentElement!
-    fireEvent.mouseEnter(row1)
-    fireEvent.click(row1.firstElementChild!)
-
-    const exportButtons = screen.getAllByText('⬇ Export')
-    await act(async () => {
-      fireEvent.click(exportButtons[0])
-    })
-
-    expect(window.vid2scribe.openDirectoryDialog).toHaveBeenCalled()
-    expect(window.vid2scribe.exportBulk).toHaveBeenCalledWith(['j1'], '/picked/dir')
-  })
 
   it('bulk export with PDF format calls exportPdf per job', async () => {
     const jobs = [

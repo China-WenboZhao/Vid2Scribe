@@ -137,12 +137,13 @@ describe('JobRow', () => {
   })
 
   it('calls exportBulk when export clicked for done job with md format', async () => {
-    useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, quickExportFormat: 'md', exportDirectory: '/tmp/out' } })
+    useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, quickExportFormat: 'md' } })
     render(<JobRow job={makeJob({ state: 'done', currentStage: null })} bulkMode={true} checked={false} onCheck={vi.fn()} />)
     await act(async () => {
       fireEvent.click(screen.getByText('⬇ Export'))
     })
-    expect(window.vid2scribe.exportBulk).toHaveBeenCalledWith(['job-1'], '/tmp/out')
+    expect(window.vid2scribe.openDirectoryDialog).toHaveBeenCalled()
+    expect(window.vid2scribe.exportBulk).toHaveBeenCalledWith(['job-1'], '/tmp/exports')
   })
 
   it('clicking the row selects the job', () => {
@@ -242,13 +243,4 @@ describe('JobRow', () => {
     expect(useJobsStore.getState().selectedJobId).toBe('job-review')
   })
 
-  it('export md fallback prompts for directory when no exportDirectory', async () => {
-    useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, quickExportFormat: 'md', exportDirectory: '' } })
-    render(<JobRow job={makeJob({ state: 'done', currentStage: null })} bulkMode={true} checked={false} onCheck={vi.fn()} />)
-    await act(async () => {
-      fireEvent.click(screen.getByText('⬇ Export'))
-    })
-    expect(window.vid2scribe.openDirectoryDialog).toHaveBeenCalled()
-    expect(window.vid2scribe.exportBulk).toHaveBeenCalledWith(['job-1'], '/tmp/exports')
-  })
 })

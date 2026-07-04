@@ -61,12 +61,12 @@ export interface SidecarCommand {
 export interface AppSettings {
   skipSlidesReview: boolean
   preferredAiBackend: 'auto' | 'claude-cli' | 'codex-cli' | 'anthropic' | 'openai' | 'openrouter'
+  advancedNotesGeneration: boolean
   apiKeys: {
     anthropic?: string
     openai?: string
     openrouter?: string
   }
-  exportDirectory: string
   quickExportFormat: 'md' | 'pdf'
   browserForCookies: 'chrome' | 'firefox'
 }
@@ -74,8 +74,8 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   skipSlidesReview: false,
   preferredAiBackend: 'auto',
+  advancedNotesGeneration: false,
   apiKeys: {},
-  exportDirectory: '',
   quickExportFormat: 'md',
   browserForCookies: 'chrome',
 }

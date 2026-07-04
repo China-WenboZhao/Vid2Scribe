@@ -37,11 +37,6 @@ export function SettingsModal({ isOpen, onClose }: Props) {
       apiKeys: { ...prev.apiKeys, [provider]: value || undefined }
     } : prev)
 
-  const handlePickDir = async () => {
-    const dir = await window.vid2scribe.openDirectoryDialog()
-    if (dir) update({ exportDirectory: dir })
-  }
-
   const handleSave = async () => {
     if (!settings) return
     await window.vid2scribe.writeSettings(settings)
@@ -62,13 +57,28 @@ export function SettingsModal({ isOpen, onClose }: Props) {
             <div className="settings-row">
               <div style={{ flex: 1 }}>
                 <div className="settings-label">Skip Slides Review</div>
-                <div className="settings-description">Go straight to notes generation after extraction</div>
+                <div className="settings-description">Automatically confirm extracted slides without manual review</div>
               </div>
               <label className="settings-toggle">
                 <input
                   type="checkbox"
                   checked={settings.skipSlidesReview}
                   onChange={e => update({ skipSlidesReview: e.target.checked })}
+                />
+                <div className="settings-toggle-track" />
+                <div className="settings-toggle-thumb" />
+              </label>
+            </div>
+            <div className="settings-row">
+              <div style={{ flex: 1 }}>
+                <div className="settings-label">Advanced Notes Generation</div>
+                <div className="settings-description">Pass slides to the LLM for better visual understanding (formulas, diagrams). Uses more tokens but produces higher fidelity notes.</div>
+              </div>
+              <label className="settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={settings.advancedNotesGeneration}
+                  onChange={e => update({ advancedNotesGeneration: e.target.checked })}
                 />
                 <div className="settings-toggle-track" />
                 <div className="settings-toggle-thumb" />
@@ -155,19 +165,6 @@ export function SettingsModal({ isOpen, onClose }: Props) {
                 <option value="md">Markdown (.md)</option>
                 <option value="pdf">PDF</option>
               </select>
-            </div>
-            <div className="settings-label" style={{ marginTop: 10 }}>Default Export Directory</div>
-            <div className="settings-dir-row">
-              <input
-                className="settings-input"
-                type="text"
-                placeholder="~/Downloads (default)"
-                value={settings.exportDirectory}
-                onChange={e => update({ exportDirectory: e.target.value })}
-              />
-              <button className="settings-dir-btn" onClick={handlePickDir}>
-                Browse…
-              </button>
             </div>
           </div>
         </div>}

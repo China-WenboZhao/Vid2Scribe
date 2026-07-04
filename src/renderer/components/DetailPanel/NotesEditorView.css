@@ -34,6 +34,10 @@
   flex-direction: column;
 }
 
+.notes-editor-body {
+  position: relative;
+}
+
 .notes-editor-body .w-md-editor {
   flex: 1;
   border: none !important;
@@ -41,6 +45,35 @@
   box-shadow: none !important;
   background: var(--color-surface) !important;
   font-family: var(--font-sans) !important;
+}
+
+.notes-editor-body .w-md-editor:not(.w-md-editor-show-edit):not(.w-md-editor-show-preview) .w-md-editor-input {
+  width: var(--split-pct, 50%) !important;
+}
+
+.notes-editor-body .w-md-editor:not(.w-md-editor-show-edit):not(.w-md-editor-show-preview) .w-md-editor-preview {
+  width: calc(100% - var(--split-pct, 50%)) !important;
+  left: var(--split-pct, 50%) !important;
+}
+
+.notes-editor-body .w-md-editor-content {
+  position: relative !important;
+}
+
+.notes-editor-body .w-md-editor-content > .notes-split-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--split-pct, 50%);
+  width: 6px;
+  margin-left: -3px;
+  cursor: col-resize;
+  z-index: 10;
+}
+
+.notes-split-handle:hover,
+.notes-split-handle:active {
+  background: var(--color-border, #e0e0e0);
 }
 
 .notes-editor-body .w-md-editor-toolbar {

@@ -339,50 +339,256 @@ def _run_with_chat_api(
     return str(notes_file)
 
 
-def generate_notes(
+BUDGET_SYSTEM_PROMPT = """You are an expert lecture note-taker. Generate comprehensive markdown notes from the lecture transcript below.
+
+Rules:
+1. The transcript is your PRIMARY content source — use the speaker's explanations, examples, and emphasis.
+2. For each section, embed the corresponding slide image using: ![Slide N](filename)
+3. Use OCR text from slides to capture formulas, diagrams, or text the speaker references but doesn't fully verbalize.
+4. Structure with headings (##), bullet points, and tables where appropriate.
+5. Use LaTeX for math: $...$ inline, $$...$$ display.
+6. Write in the same language as the transcript.
+7. Do NOT just describe what's on slides — write notes as if you're a student capturing the lecture content."""
+
+
+def _load_transcript(work_dir: Path) -> list[dict]:
+    """Load transcript segments from work_dir/transcript.json."""
+    transcript_path = work_dir / "transcript.json"
+    if not transcript_path.exists():
+        return []
+    import json
+    with open(transcript_path) as f:
+        data = json.load(f)
+    return data.get("segments", [])
+
+
+def _run_ocr(slide_path: str) -> str:
+    """Run OCR on a slide image."""
+    from engine.pipeline.ocr import get_backend
+    backend = get_backend()
+    lines = backend.recognize(Path(slide_path))
+    return " ".join(line.text for line in lines if line.confidence > 0.5)
+
+
+def _align_transcript_to_slides(
+    segments: list[dict], keyframes: list[str]
+) -> list[dict]:
+    """Group transcript segments by slide time windows."""
+    import re
+    slide_pattern = re.compile(r"slide_\d+_(\d+\.\d+)s\.png")
+    slides = []
+    for kf in keyframes:
+        filename = Path(kf).name
+        m = slide_pattern.search(filename)
+        if m:
+            slides.append({"path": kf, "filename": filename, "timestamp": float(m.group(1))})
+
+    if not slides:
+        return []
+
+    sections = []
+    for i, slide in enumerate(slides):
+        start_t = slide["timestamp"]
+        end_t = slides[i + 1]["timestamp"] if i + 1 < len(slides) else float("inf")
+        matched = [seg["text"] for seg in segments if seg["start"] >= start_t and seg["start"] < end_t]
+        sections.append({
+            "slide_path": slide["path"],
+            "slide_filename": slide["filename"],
+            "timestamp": start_t,
+            "end_timestamp": end_t,
+            "transcript_text": " ".join(matched),
+        })
+    return sections
+
+
+def _format_timestamp(seconds: float) -> str:
+    m = int(seconds) // 60
+    s = int(seconds) % 60
+    return f"{m}:{s:02d}"
+
+
+def _build_budget_prompt(title: str, sections: list[dict]) -> str:
+    """Build prompt for budget approach: transcript + OCR, no images."""
+    parts = [f"Lecture title: {title}\n"]
+    for i, sec in enumerate(sections, start=1):
+        start = _format_timestamp(sec["timestamp"])
+        end = _format_timestamp(sec["end_timestamp"]) if sec["end_timestamp"] != float("inf") else "end"
+        parts.append(f"--- Slide {i} at {start} [{sec['slide_filename']}] ---")
+        if sec.get("ocr_text"):
+            parts.append(f'OCR text: "{sec["ocr_text"]}"')
+        parts.append(f"\nTranscript [{start} - {end}]:")
+        parts.append(sec["transcript_text"] if sec["transcript_text"] else "(no speech in this segment)")
+        parts.append("")
+    parts.append("Generate detailed lecture notes based on the above.")
+    return "\n".join(parts)
+
+
+def _generate_budget(
     title: str,
     keyframes: list[str],
     work_dir: Path,
     on_chunk: Callable[[str], None],
     stop: Optional[threading.Event] = None,
 ) -> str:
-    """Stream notes generation and write result to notes.md.
+    """Budget approach: transcript + OCR → single LLM call (text-only, no vision)."""
+    segments = _load_transcript(work_dir)
+    sections = _align_transcript_to_slides(segments, keyframes)
 
-    Returns the absolute path to the written notes file.
-    """
+    for sec in sections:
+        sec["ocr_text"] = _run_ocr(sec["slide_path"])
+
+    user_prompt = _build_budget_prompt(title, sections)
     backend = find_backend()
     btype = backend["type"]
 
-    if btype == "claude-cli":
-        prompt = build_prompt(title, keyframes)
-        cmd = [backend["bin"], "-p", "--output-format", "text",
-               "--tools", "Read", "--dangerously-skip-permissions"]
-        return _run_with_cli(cmd, prompt, work_dir, on_chunk, stop=stop)
-    elif btype == "codex-cli":
-        prompt = build_prompt(title, keyframes)
-        cmd = [backend["bin"], "exec",
-               "--sandbox", "read-only",
-               "--dangerously-bypass-approvals-and-sandbox"]
-        return _run_with_cli(cmd, prompt, work_dir, on_chunk, stop=stop)
+    if btype in ("claude-cli", "codex-cli"):
+        full_prompt = BUDGET_SYSTEM_PROMPT + "\n\n" + user_prompt
+        if btype == "claude-cli":
+            cmd = [backend["bin"], "-p", "--output-format", "text",
+                   "--tools", "Read", "--dangerously-skip-permissions"]
+        else:
+            cmd = [backend["bin"], "exec", "--sandbox", "read-only",
+                   "--dangerously-bypass-approvals-and-sandbox"]
+        return _run_with_cli(cmd, full_prompt, work_dir, on_chunk, stop=stop)
     elif btype == "anthropic":
-        text_prompt = build_text_instructions(title)
         return _run_with_anthropic_api(
-            text_prompt, keyframes, work_dir, on_chunk, stop=stop,
+            BUDGET_SYSTEM_PROMPT + "\n\n" + user_prompt, [], work_dir, on_chunk, stop=stop,
         )
     elif btype == "openai":
-        text_prompt = build_text_instructions(title)
         return _run_with_chat_api(
-            text_prompt, keyframes, work_dir, on_chunk,
+            BUDGET_SYSTEM_PROMPT + "\n\n" + user_prompt, [], work_dir, on_chunk,
             model="gpt-4o", stop=stop,
         )
     elif btype == "openrouter":
-        text_prompt = build_text_instructions(title)
         return _run_with_chat_api(
-            text_prompt, keyframes, work_dir, on_chunk,
-            model="openai/gpt-4o",
-            base_url="https://openrouter.ai/api",
-            api_key_env="OPENROUTER_API_KEY",
-            stop=stop,
+            BUDGET_SYSTEM_PROMPT + "\n\n" + user_prompt, [], work_dir, on_chunk,
+            model="openai/gpt-4o", base_url="https://openrouter.ai/api",
+            api_key_env="OPENROUTER_API_KEY", stop=stop,
         )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")
+
+
+def _generate_advanced(
+    title: str,
+    keyframes: list[str],
+    work_dir: Path,
+    on_chunk: Callable[[str], None],
+    stop: Optional[threading.Event] = None,
+) -> str:
+    """Advanced approach: Pass 1 vision extraction + Pass 2 transcript fusion."""
+    backend = find_backend()
+    btype = backend["type"]
+
+    # --- Pass 1: Vision extraction from slides ---
+    pass1_system = (
+        "You are an expert at extracting structured content from lecture slides.\n\n"
+        "For each slide image, extract:\n"
+        "- title: the visible title or header\n"
+        "- text: key bullet points and text content\n"
+        "- formulas: ALL mathematical expressions as LaTeX ($$...$$ display, $...$ inline)\n"
+        "- diagrams: description of charts, graphs, or visual elements\n"
+    )
+    pass1_user = "Extract structured content from the following lecture slides:\n\n"
+    for i, kf in enumerate(keyframes, start=1):
+        pass1_user += f"Slide {i}: {Path(kf).name}\n"
+    pass1_user += "\nExtract content from each slide."
+
+    if btype == "claude-cli":
+        full = pass1_system + "\n\n" + pass1_user + "\n\nSlide image files (read them):\n"
+        for kf in keyframes:
+            full += f"  {kf}\n"
+        cmd = [backend["bin"], "-p", "--output-format", "text",
+               "--tools", "Read", "--dangerously-skip-permissions"]
+        extraction = _run_with_cli(cmd, full, work_dir, lambda _: None, stop=stop)
+    elif btype == "codex-cli":
+        full = pass1_system + "\n\n" + pass1_user + "\n\nSlide image files (read them):\n"
+        for kf in keyframes:
+            full += f"  {kf}\n"
+        cmd = [backend["bin"], "exec", "--sandbox", "read-only",
+               "--dangerously-bypass-approvals-and-sandbox"]
+        extraction = _run_with_cli(cmd, full, work_dir, lambda _: None, stop=stop)
+    elif btype == "anthropic":
+        extraction = _run_with_anthropic_api(
+            pass1_system + "\n\n" + pass1_user, keyframes, work_dir, lambda _: None, stop=stop,
+        )
+    elif btype == "openai":
+        extraction = _run_with_chat_api(
+            pass1_system + "\n\n" + pass1_user, keyframes, work_dir, lambda _: None,
+            model="gpt-4o", stop=stop,
+        )
+    elif btype == "openrouter":
+        extraction = _run_with_chat_api(
+            pass1_system + "\n\n" + pass1_user, keyframes, work_dir, lambda _: None,
+            model="openai/gpt-4o", base_url="https://openrouter.ai/api",
+            api_key_env="OPENROUTER_API_KEY", stop=stop,
+        )
+    else:
+        raise RuntimeError(f"Unknown backend type: {btype}")
+
+    if stop and stop.is_set():
+        return str(work_dir / "notes.md")
+
+    # --- Pass 2: Transcript fusion ---
+    segments = _load_transcript(work_dir)
+    sections = _align_transcript_to_slides(segments, keyframes)
+
+    pass2_system = (
+        "You are an expert lecture note-taker generating comprehensive notes by combining "
+        "a lecture transcript with extracted slide content.\n\n"
+        "Rules:\n"
+        "1. The TRANSCRIPT is your primary narrative.\n"
+        "2. Insert formulas from slide extractions EXACTLY as provided (do not modify LaTeX).\n"
+        "3. Embed slide images at correct positions: ![Slide N](filename)\n"
+        "4. Use LaTeX math: $...$ inline, $$...$$ display.\n"
+        "5. Write in the same language as the transcript.\n"
+    )
+    pass2_user = f"Lecture title: {title}\n\n## SLIDE EXTRACTIONS:\n\n{extraction}\n\n## TRANSCRIPT:\n\n"
+    for i, sec in enumerate(sections, start=1):
+        start = _format_timestamp(sec["timestamp"])
+        end = _format_timestamp(sec["end_timestamp"]) if sec["end_timestamp"] != float("inf") else "end"
+        pass2_user += f"--- Slide {i} [{start} - {end}] [{sec['slide_filename']}] ---\n"
+        pass2_user += (sec["transcript_text"] or "(no speech)") + "\n\n"
+    pass2_user += "Generate comprehensive lecture notes fusing the above."
+
+    if btype in ("claude-cli", "codex-cli"):
+        full = pass2_system + "\n\n" + pass2_user
+        if btype == "claude-cli":
+            cmd = [backend["bin"], "-p", "--output-format", "text",
+                   "--tools", "Read", "--dangerously-skip-permissions"]
+        else:
+            cmd = [backend["bin"], "exec", "--sandbox", "read-only",
+                   "--dangerously-bypass-approvals-and-sandbox"]
+        return _run_with_cli(cmd, full, work_dir, on_chunk, stop=stop)
+    elif btype == "anthropic":
+        return _run_with_anthropic_api(
+            pass2_system + "\n\n" + pass2_user, [], work_dir, on_chunk, stop=stop,
+        )
+    elif btype == "openai":
+        return _run_with_chat_api(
+            pass2_system + "\n\n" + pass2_user, [], work_dir, on_chunk,
+            model="gpt-4o", stop=stop,
+        )
+    elif btype == "openrouter":
+        return _run_with_chat_api(
+            pass2_system + "\n\n" + pass2_user, [], work_dir, on_chunk,
+            model="openai/gpt-4o", base_url="https://openrouter.ai/api",
+            api_key_env="OPENROUTER_API_KEY", stop=stop,
+        )
+    else:
+        raise RuntimeError(f"Unknown backend type: {btype}")
+
+
+def generate_notes(
+    title: str,
+    keyframes: list[str],
+    work_dir: Path,
+    on_chunk: Callable[[str], None],
+    stop: Optional[threading.Event] = None,
+    advanced: bool = False,
+) -> str:
+    """Generate notes. Uses budget (transcript+OCR) by default, or advanced (vision+fusion) if enabled."""
+    if advanced:
+        return _generate_advanced(title, keyframes, work_dir, on_chunk, stop=stop)
+    else:
+        return _generate_budget(title, keyframes, work_dir, on_chunk, stop=stop)

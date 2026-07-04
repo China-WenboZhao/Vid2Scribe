@@ -999,6 +999,7 @@ async fn send_start_command_inner(state: &AppState, job: &Job, stage: &str) {
         "title": job.title,
         "keyframes": job.keyframes,
         "browserForCookies": loaded_settings.browser_for_cookies,
+        "advancedNotesGeneration": loaded_settings.advanced_notes_generation,
     });
 
     let sidecar = state.sidecar.lock().await;

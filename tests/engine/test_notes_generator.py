@@ -425,27 +425,53 @@ class TestGenerateNotes:
         assert "/usr/bin/claude" in call_args[0][0]
         assert result == str(tmp_path / "notes.md")
 
-    def test_generate_notes_routes_to_anthropic(self, tmp_path):
-        """generate_notes dispatches to _run_with_anthropic_api for anthropic backend."""
+    def test_generate_notes_routes_to_anthropic_advanced(self, tmp_path):
+        """generate_notes with advanced=True dispatches to _run_with_anthropic_api with images."""
         with patch(
             "engine.notes_generator.find_backend",
             return_value={"type": "anthropic"},
         ):
             with patch("engine.notes_generator._run_with_anthropic_api") as mock_api:
                 mock_api.return_value = str(tmp_path / "notes.md")
-                result = generate_notes(
+                generate_notes(
                     "Test Lecture",
                     ["/slides/s1.png"],
                     tmp_path,
                     on_chunk=lambda _: None,
+                    advanced=True,
                 )
+
+        # Pass 1 call (vision extraction) passes keyframes
+        assert mock_api.call_count == 2  # Pass 1 + Pass 2
+        pass1_call = mock_api.call_args_list[0]
+        assert pass1_call[0][1] == ["/slides/s1.png"]
+
+    def test_generate_notes_budget_default(self, tmp_path):
+        """generate_notes default (budget) uses transcript + OCR, no images."""
+        # Create a transcript.json so budget mode can load it
+        import json
+        (tmp_path / "transcript.json").write_text(json.dumps({
+            "source": "test", "language": "en",
+            "segments": [{"start": 0, "end": 5, "text": "Hello world"}],
+        }))
+        with patch(
+            "engine.notes_generator.find_backend",
+            return_value={"type": "anthropic"},
+        ):
+            with patch("engine.notes_generator._run_with_anthropic_api") as mock_api:
+                mock_api.return_value = str(tmp_path / "notes.md")
+                with patch("engine.notes_generator._run_ocr", return_value="OCR text"):
+                    generate_notes(
+                        "Test Lecture",
+                        ["/slides/s1.png"],
+                        tmp_path,
+                        on_chunk=lambda _: None,
+                    )
 
         mock_api.assert_called_once()
         call_args = mock_api.call_args
-        # First positional arg is the text prompt
-        assert "Test Lecture" in call_args[0][0]
-        # Second positional arg is keyframes
-        assert call_args[0][1] == ["/slides/s1.png"]
+        # Budget mode: keyframes arg should be empty list (no vision)
+        assert call_args[0][1] == []
 
     def test_generate_notes_routes_to_openai(self, tmp_path):
         """generate_notes dispatches to _run_with_chat_api for openai backend."""

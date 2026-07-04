@@ -7,8 +7,8 @@ import type { AppSettings } from '../../src/renderer/types'
 const defaultSettings: AppSettings = {
   skipSlidesReview: false,
   preferredAiBackend: 'auto',
+  advancedNotesGeneration: false,
   apiKeys: {},
-  exportDirectory: '',
   quickExportFormat: 'md',
   browserForCookies: 'chrome',
 }
@@ -51,14 +51,15 @@ describe('SettingsModal', () => {
     render(<SettingsModal isOpen={true} onClose={vi.fn()} />)
     await waitFor(() => expect(screen.getByText('Skip Slides Review')).toBeInTheDocument())
 
-    const checkbox = screen.getByRole('checkbox')
-    expect(checkbox).not.toBeChecked()
+    const checkboxes = screen.getAllByRole('checkbox')
+    const skipReview = checkboxes[0]
+    expect(skipReview).not.toBeChecked()
 
-    fireEvent.click(checkbox)
-    expect(checkbox).toBeChecked()
+    fireEvent.click(skipReview)
+    expect(skipReview).toBeChecked()
 
-    fireEvent.click(checkbox)
-    expect(checkbox).not.toBeChecked()
+    fireEvent.click(skipReview)
+    expect(skipReview).not.toBeChecked()
   })
 
   it('changes preferred backend dropdown', async () => {
@@ -117,27 +118,14 @@ describe('SettingsModal', () => {
     expect(select).toHaveValue('md')
   })
 
-  it('picks export directory via Browse button (mocks openDirectoryDialog)', async () => {
-    render(<SettingsModal isOpen={true} onClose={vi.fn()} />)
-    await waitFor(() => expect(screen.getByText('Browse…')).toBeInTheDocument())
-
-    await act(async () => {
-      fireEvent.click(screen.getByText('Browse…'))
-    })
-
-    expect(window.vid2scribe.openDirectoryDialog).toHaveBeenCalledTimes(1)
-    const dirInput = screen.getByPlaceholderText('~/Downloads (default)')
-    expect(dirInput).toHaveValue('/tmp/exports')
-  })
-
   it('Save button calls writeSettings, updates zustand store, and closes', async () => {
     const onClose = vi.fn()
     render(<SettingsModal isOpen={true} onClose={onClose} />)
     await waitFor(() => expect(screen.getByText('Save')).toBeInTheDocument())
 
     // Make a change so we can verify it persists
-    const checkbox = screen.getByRole('checkbox')
-    fireEvent.click(checkbox)
+    const checkboxes = screen.getAllByRole('checkbox')
+    fireEvent.click(checkboxes[0])
 
     const anthropicInput = screen.getByPlaceholderText('sk-ant-...')
     fireEvent.change(anthropicInput, { target: { value: 'sk-ant-key123' } })
@@ -199,30 +187,6 @@ describe('SettingsModal', () => {
 
     const savedSettings = (window.vid2scribe.writeSettings as ReturnType<typeof vi.fn>).mock.calls[0][0]
     expect(savedSettings.apiKeys.anthropic).toBeUndefined()
-  })
-
-  it('renders export directory when it has a value', async () => {
-    ;(window.vid2scribe.readSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
-      ...defaultSettings,
-      exportDirectory: '/Users/me/exports',
-    })
-    render(<SettingsModal isOpen={true} onClose={vi.fn()} />)
-    await waitFor(() => expect(screen.getByPlaceholderText('~/Downloads (default)')).toBeInTheDocument())
-    expect(screen.getByPlaceholderText('~/Downloads (default)')).toHaveValue('/Users/me/exports')
-  })
-
-  it('does not update export directory when dialog is cancelled', async () => {
-    ;(window.vid2scribe.openDirectoryDialog as ReturnType<typeof vi.fn>).mockResolvedValue(null)
-    render(<SettingsModal isOpen={true} onClose={vi.fn()} />)
-    await waitFor(() => expect(screen.getByText('Browse…')).toBeInTheDocument())
-
-    await act(async () => {
-      fireEvent.click(screen.getByText('Browse…'))
-    })
-
-    expect(window.vid2scribe.openDirectoryDialog).toHaveBeenCalledTimes(1)
-    const dirInput = screen.getByPlaceholderText('~/Downloads (default)')
-    expect(dirInput).toHaveValue('')
   })
 
   it('clicking overlay closes modal', async () => {

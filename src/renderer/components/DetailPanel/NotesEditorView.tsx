@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import MDEditor from '@uiw/react-md-editor'
 import rehypeKatex from 'rehype-katex'
 import remarkMath from 'remark-math'
@@ -15,13 +16,21 @@ export function NotesEditorView({ job }: Props) {
   const [content, setContent] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [splitPct, setSplitPct] = useState(50)
+  const [handlePortal, setHandlePortal] = useState<HTMLElement | null>(null)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const workDirRef = useRef('')
+  const editorBodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     window.vid2scribe.getWorkDir(job.id).then(dir => { workDirRef.current = dir })
     window.vid2scribe.readNotes(job.id).then(md => setContent(md))
   }, [job.id])
+
+  useEffect(() => {
+    const el = editorBodyRef.current?.querySelector('.w-md-editor-content') as HTMLElement | null
+    if (el) setHandlePortal(el)
+  })
 
   // Cancel pending auto-save on unmount
   useEffect(() => {
@@ -63,6 +72,31 @@ export function NotesEditorView({ job }: Props) {
     }
   }
 
+  const handleSplitDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const container = editorBodyRef.current
+    if (!container) return
+    const startX = e.clientX
+    const startPct = splitPct
+    const rect = container.getBoundingClientRect()
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX
+      const newPct = Math.min(80, Math.max(20, startPct + (dx / rect.width) * 100))
+      setSplitPct(newPct)
+    }
+    const onUp = () => {
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+    }
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+  }, [splitPct])
+
   const imgComponent = useCallback(({ src, alt, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) => {
     let resolvedSrc = src || ''
     if (resolvedSrc && !resolvedSrc.startsWith('http') && !resolvedSrc.startsWith('asset') && !resolvedSrc.startsWith('data:')) {
@@ -94,7 +128,12 @@ export function NotesEditorView({ job }: Props) {
           ⬇ Export PDF
         </button>
       </div>
-      <div className="notes-editor-body" data-color-mode="light">
+      <div
+        className="notes-editor-body"
+        data-color-mode="light"
+        ref={editorBodyRef}
+        style={{ '--split-pct': `${splitPct}%` } as React.CSSProperties}
+      >
         <MDEditor
           value={content}
           onChange={handleChange}
@@ -105,6 +144,10 @@ export function NotesEditorView({ job }: Props) {
             components: { img: imgComponent },
           }}
         />
+        {handlePortal && createPortal(
+          <div className="notes-split-handle" onPointerDown={handleSplitDrag} />,
+          handlePortal
+        )}
       </div>
     </div>
   )

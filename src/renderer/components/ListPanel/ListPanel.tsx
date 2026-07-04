@@ -39,7 +39,7 @@ export function ListPanel({ width }: { width?: number }) {
         if (job) await window.vid2scribe.exportPdf(job.id, job.title)
       }
     } else {
-      const targetDir = settings.exportDirectory || await window.vid2scribe.openDirectoryDialog()
+      const targetDir = await window.vid2scribe.openDirectoryDialog()
       if (!targetDir) return
       await window.vid2scribe.exportBulk(doneIds, targetDir)
     }

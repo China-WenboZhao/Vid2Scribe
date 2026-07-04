@@ -78,6 +78,7 @@ def handle_start(
     browser_for_cookies: str,
     stop_events: dict,
     delete_dirs: dict,
+    advanced_notes_generation: bool = False,
 ) -> None:
     """Unified stage launcher. Branches on `stage` param."""
     # Cancel any existing thread for this job
@@ -174,7 +175,8 @@ def handle_start(
                     keyframes=keyframes,
                     work_dir=work_path,
                     on_chunk=on_chunk,
-                    stop=stop_event,  # generate_notes accepts threading.Event directly (not StopQueue)
+                    stop=stop_event,
+                    advanced=advanced_notes_generation,
                 )
                 if not stop_event.is_set():
                     emit({"type": "done", "jobId": job_id, "notesPath": notes_path})
@@ -228,6 +230,7 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                 title=cmd.get("title", ""),
                 keyframes=cmd.get("keyframes", []),
                 browser_for_cookies=cmd.get("browserForCookies", ""),
+                advanced_notes_generation=cmd.get("advancedNotesGeneration", False),
                 stop_events=stop_events,
                 delete_dirs=delete_dirs,
             )

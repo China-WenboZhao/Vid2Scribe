@@ -183,7 +183,7 @@ class TestHandleStart:
         delete_dirs: dict = {}
         events: list[dict] = []
 
-        def fake_generate_notes(title, keyframes, work_dir, on_chunk, stop):
+        def fake_generate_notes(title, keyframes, work_dir, on_chunk, stop, advanced=False):
             on_chunk("# Hello")
             return str(work_dir / "notes.md")
 

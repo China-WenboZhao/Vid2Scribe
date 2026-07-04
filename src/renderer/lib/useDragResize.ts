@@ -23,6 +23,7 @@ export function useDragResize({ min, max, initial, storageKey, direction = 'righ
     latestWidth.current = width
 
     const onMouseDown = useCallback((e: React.MouseEvent) => {
+        e.preventDefault()
         dragging.current = true
         startX.current = e.clientX
         startWidth.current = latestWidth.current
