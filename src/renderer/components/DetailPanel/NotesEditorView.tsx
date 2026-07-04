@@ -28,9 +28,13 @@ export function NotesEditorView({ job }: Props) {
   }, [job.id])
 
   useEffect(() => {
-    const el = editorBodyRef.current?.querySelector('.w-md-editor-content') as HTMLElement | null
-    if (el) setHandlePortal(el)
-  })
+    if (handlePortal) return
+    const timer = setTimeout(() => {
+      const el = editorBodyRef.current?.querySelector('.w-md-editor-content') as HTMLElement | null
+      if (el) setHandlePortal(el)
+    }, 50)
+    return () => clearTimeout(timer)
+  }, [handlePortal])
 
   // Cancel pending auto-save on unmount
   useEffect(() => {
@@ -72,12 +76,17 @@ export function NotesEditorView({ job }: Props) {
     }
   }
 
+  const splitPctRef = useRef(splitPct)
+  splitPctRef.current = splitPct
+
   const handleSplitDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     const container = editorBodyRef.current
     if (!container) return
+    const target = e.currentTarget
+    target.setPointerCapture(e.pointerId)
     const startX = e.clientX
-    const startPct = splitPct
+    const startPct = splitPctRef.current
     const rect = container.getBoundingClientRect()
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
@@ -90,12 +99,13 @@ export function NotesEditorView({ job }: Props) {
     const onUp = () => {
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
+      target.releasePointerCapture(e.pointerId)
       document.removeEventListener('pointermove', onMove)
       document.removeEventListener('pointerup', onUp)
     }
     document.addEventListener('pointermove', onMove)
     document.addEventListener('pointerup', onUp)
-  }, [splitPct])
+  }, [])
 
   const imgComponent = useCallback(({ src, alt, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) => {
     let resolvedSrc = src || ''

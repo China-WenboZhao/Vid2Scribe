@@ -241,7 +241,7 @@ def _run_with_anthropic_api(
     api_key = os.environ.get("ANTHROPIC_API_KEY", "")
     client = anthropic.Anthropic(api_key=api_key)
 
-    # Build multimodal content: images + text prompt
+    # Build content: images (if any) + text prompt
     content = []
     for path in keyframes:
         img_path = Path(path)
@@ -252,10 +252,6 @@ def _run_with_anthropic_api(
                 "type": "image",
                 "source": {"type": "base64", "media_type": media_type, "data": data},
             })
-    if not content:
-        raise RuntimeError(
-            f"No slide images found ({len(keyframes)} paths given, none exist on disk)"
-        )
     content.append({"type": "text", "text": prompt})
 
     full_content = []
@@ -300,7 +296,7 @@ def _run_with_chat_api(
         base_url=base_url or "https://api.openai.com/v1",
     )
 
-    # Build multimodal content: images + text prompt
+    # Build content: images (if any) + text prompt
     content_parts = []
     for path in keyframes:
         img_path = Path(path)
@@ -311,10 +307,6 @@ def _run_with_chat_api(
                 "type": "image_url",
                 "image_url": {"url": f"data:{media_type};base64,{data}"},
             })
-    if not content_parts:
-        raise RuntimeError(
-            f"No slide images found ({len(keyframes)} paths given, none exist on disk)"
-        )
     content_parts.append({"type": "text", "text": prompt})
 
     full_content = []
@@ -525,6 +517,11 @@ def _generate_advanced(
         )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")
+
+    # extraction is a file path — read the actual content
+    extraction_path = Path(extraction)
+    if extraction_path.exists():
+        extraction = extraction_path.read_text(encoding="utf-8")
 
     if stop and stop.is_set():
         return str(work_dir / "notes.md")
