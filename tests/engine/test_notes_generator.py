@@ -196,7 +196,7 @@ class TestRunWithCli:
         # (the function doesn't raise when stopped)
 
     def test_run_with_cli_url_rewriting(self, tmp_path):
-        """file:// URLs in output are rewritten to vid2scribe://file/."""
+        """file:// URLs in output are rewritten to relative paths."""
         stdout_lines = [
             "![Slide 1](file:///Users/me/slides/slide1.png)\n",
             "![Slide 2](file:///path/with spaces/s2.png)\n",
@@ -212,8 +212,8 @@ class TestRunWithCli:
             )
 
         content = (tmp_path / "notes.md").read_text()
-        assert "vid2scribe://file//Users/me/slides/slide1.png" in content
-        assert "vid2scribe://file//path/with%20spaces/s2.png" in content
+        assert "(slide1.png)" in content
+        assert "(s2.png)" in content
         assert "file://" not in content
 
 

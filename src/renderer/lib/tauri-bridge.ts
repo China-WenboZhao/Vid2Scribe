@@ -26,6 +26,7 @@ const bridge = {
   captureFrame: (jobId: string, timestampSec: number) =>
     invoke<string>('capture_frame', { jobId, timestampSec }),
 
+  getWorkDir: (jobId: string) => invoke<string>('get_work_dir', { jobId }),
   readNotes: (jobId: string) => invoke<string>('read_notes', { jobId }),
   saveNotes: (jobId: string, content: string) => invoke<void>('save_notes', { jobId, content }),
   exportMd: (notesPath: string, defaultName: string) =>

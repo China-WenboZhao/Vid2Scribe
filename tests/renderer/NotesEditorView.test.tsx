@@ -38,6 +38,7 @@ const makeJob = (overrides: Partial<Job> = {}): Job => ({
 beforeEach(() => {
   useJobsStore.setState({ jobs: [], selectedJobId: null })
   vi.stubGlobal('vid2scribe', {
+    getWorkDir: vi.fn().mockResolvedValue('/work'),
     readNotes: vi.fn().mockResolvedValue('# CS229 Lecture 1\n\nSome notes here.'),
     saveNotes: vi.fn().mockResolvedValue(undefined),
     exportMd: vi.fn().mockResolvedValue('/tmp/CS229 Lec 1.md'),
@@ -132,15 +133,14 @@ describe('NotesEditorView', () => {
     })
   })
 
-  it('converts vid2scribe:// URLs in loaded notes', async () => {
+  it('stores notes content as-is without URL transformation', async () => {
     ;(window.vid2scribe.readNotes as ReturnType<typeof vi.fn>).mockResolvedValue(
-      '![slide](vid2scribe://file//work/slides/img.png)'
+      '![slide](slide_001.png)'
     )
     render(<NotesEditorView job={makeJob()} />)
     await waitFor(() => {
       const editor = screen.getByTestId('md-editor') as HTMLTextAreaElement
-      expect(editor.value).toContain('asset://localhost/')
-      expect(editor.value).not.toContain('vid2scribe://')
+      expect(editor.value).toBe('![slide](slide_001.png)')
     })
   })
 

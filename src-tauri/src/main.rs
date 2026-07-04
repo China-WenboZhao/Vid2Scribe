@@ -65,6 +65,8 @@ fn main() {
                     if event_type == "sidecar_crashed" {
                         let state = app_handle.state::<AppState>();
                         state.db.mark_running_as_error("Sidecar process crashed. Retry to resume.");
+                        let mut sched = state.scheduler.lock().await;
+                        sched.reset_all();
                         let _ = app_handle.emit("jobs-changed", ());
                         continue;
                     }
@@ -128,6 +130,7 @@ fn main() {
             commands::get_video_path,
             commands::confirm_slides,
             commands::capture_frame,
+            commands::get_work_dir,
             commands::read_notes,
             commands::save_notes,
             commands::export_md,

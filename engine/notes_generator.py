@@ -152,6 +152,19 @@ def build_text_instructions(title: str) -> str:
     )
 
 
+def _rewrite_to_relative_paths(content: str, work_dir: Path) -> str:
+    """Rewrite absolute file:// URLs to relative paths (relative to work_dir)."""
+    work_dir_str = str(work_dir)
+
+    def _to_relative(m):
+        abs_path = m.group(1)
+        if abs_path.startswith(work_dir_str + "/") or abs_path.startswith(work_dir_str + os.sep):
+            return f'({os.path.basename(abs_path)})'
+        return f'({os.path.basename(abs_path)})'
+
+    return re.sub(r'\(file://(/[^)]+)\)', _to_relative, content)
+
+
 def _run_with_cli(
     cmd: list[str],
     prompt: str,
@@ -205,11 +218,7 @@ def _run_with_cli(
         )
 
     content = "".join(full_content)
-    content = re.sub(
-        r'\(file://(/[^)]+)\)',
-        lambda m: f'(vid2scribe://file/{m.group(1).replace(" ", "%20")})',
-        content,
-    )
+    content = _rewrite_to_relative_paths(content, work_dir)
     tmp_file.write_text(content, encoding="utf-8")
     os.replace(tmp_file, notes_file)
     return str(notes_file)
@@ -262,12 +271,7 @@ def _run_with_anthropic_api(
             full_content.append(text)
 
     content_str = "".join(full_content)
-    # Rewrite file:// URLs to vid2scribe:// protocol
-    content_str = re.sub(
-        r'\(file://(/[^)]+)\)',
-        lambda m: f'(vid2scribe://file/{m.group(1).replace(" ", "%20")})',
-        content_str,
-    )
+    content_str = _rewrite_to_relative_paths(content_str, work_dir)
     tmp_file.write_text(content_str, encoding="utf-8")
     os.replace(tmp_file, notes_file)
     return str(notes_file)
@@ -329,12 +333,7 @@ def _run_with_chat_api(
                 on_chunk(chunk_text)
                 full_content.append(chunk_text)
     content_str = "".join(full_content)
-    # Rewrite file:// URLs to vid2scribe:// protocol
-    content_str = re.sub(
-        r'\(file://(/[^)]+)\)',
-        lambda m: f'(vid2scribe://file/{m.group(1).replace(" ", "%20")})',
-        content_str,
-    )
+    content_str = _rewrite_to_relative_paths(content_str, work_dir)
     tmp_file.write_text(content_str, encoding="utf-8")
     os.replace(tmp_file, notes_file)
     return str(notes_file)

@@ -7,13 +7,6 @@ import 'katex/dist/katex.min.css'
 import type { Job } from '../../types'
 import './NotesEditorView.css'
 
-function convertImageUrls(md: string): string {
-  return md.replace(/vid2scribe:\/\/file\/([^\s)]+)/g, (_match, path) => {
-    const decoded = decodeURIComponent(path)
-    return convertFileSrc(decoded)
-  })
-}
-
 interface Props {
   job: Job
 }
@@ -23,9 +16,11 @@ export function NotesEditorView({ job }: Props) {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const workDirRef = useRef('')
 
   useEffect(() => {
-    window.vid2scribe.readNotes(job.id).then(md => setContent(convertImageUrls(md)))
+    window.vid2scribe.getWorkDir(job.id).then(dir => { workDirRef.current = dir })
+    window.vid2scribe.readNotes(job.id).then(md => setContent(md))
   }, [job.id])
 
   // Cancel pending auto-save on unmount
@@ -68,6 +63,15 @@ export function NotesEditorView({ job }: Props) {
     }
   }
 
+  const imgComponent = useCallback(({ src, alt, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) => {
+    let resolvedSrc = src || ''
+    if (resolvedSrc && !resolvedSrc.startsWith('http') && !resolvedSrc.startsWith('asset') && !resolvedSrc.startsWith('data:')) {
+      const absPath = `${workDirRef.current}/${resolvedSrc}`
+      resolvedSrc = convertFileSrc(absPath)
+    }
+    return <img src={resolvedSrc} alt={alt} {...props} />
+  }, [])
+
   return (
     <div className="notes-editor">
       <div className="notes-editor-toolbar">
@@ -98,6 +102,7 @@ export function NotesEditorView({ job }: Props) {
           previewOptions={{
             remarkPlugins: [[remarkMath]],
             rehypePlugins: [[rehypeKatex]],
+            components: { img: imgComponent },
           }}
         />
       </div>

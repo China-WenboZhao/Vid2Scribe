@@ -94,10 +94,13 @@ pub fn find_python(_app_dir: &PathBuf) -> String {
     }
 
     // Dev mode: repo root is known at compile time via CARGO_MANIFEST_DIR
-    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
-    let repo_venv = repo_root.join(".venv/bin/python3");
-    if repo_venv.exists() {
-        return repo_venv.to_string_lossy().to_string();
+    #[cfg(debug_assertions)]
+    {
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+        let repo_venv = repo_root.join(".venv/bin/python3");
+        if repo_venv.exists() {
+            return repo_venv.to_string_lossy().to_string();
+        }
     }
 
     // Check .venv in app data dir (production)

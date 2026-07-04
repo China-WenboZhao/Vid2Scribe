@@ -5,7 +5,7 @@ use crate::sidecar::Sidecar;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
@@ -178,16 +178,19 @@ pub async fn delete_job(id: String, state: State<'_, AppState>, app: AppHandle) 
 pub async fn pause_job(id: String, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
     let mut job = state.db.get_job(&id).ok_or("Job not found")?;
 
-    if let Some(stage) = &job.current_stage {
-        let stage = stage.clone();
+    if job.state == "waiting" {
         let mut sched = state.scheduler.lock().await;
-        if let Some(waiter) = sched.remove_active(&stage) {
-            drop(sched);
-            promote_waiter(&waiter, &stage, &state).await;
+        sched.remove_waiting(&id);
+    } else if job.state == "running" {
+        if let Some(stage) = &job.current_stage {
+            let stage = stage.clone();
+            let mut sched = state.scheduler.lock().await;
+            if let Some(waiter) = sched.remove_active(&stage) {
+                drop(sched);
+                promote_waiter(&waiter, &stage, &state).await;
+            }
         }
-    }
 
-    {
         let sidecar = state.sidecar.lock().await;
         if let Some(s) = sidecar.as_ref() {
             s.send(&json!({"type": "pause", "jobId": id})).await;
@@ -204,6 +207,11 @@ pub async fn pause_job(id: String, state: State<'_, AppState>, app: AppHandle) -
 #[tauri::command]
 pub async fn resume_job(id: String, state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
     let mut job = state.db.get_job(&id).ok_or("Job not found")?;
+
+    if job.state != "paused" && job.state != "error" {
+        return Err(format!("Cannot resume job in '{}' state", job.state));
+    }
+
     let stage = job.current_stage.clone().unwrap_or_else(|| "download".to_string());
 
     let acquired = {
@@ -229,7 +237,7 @@ pub async fn resume_job(id: String, state: State<'_, AppState>, app: AppHandle) 
 #[tauri::command]
 pub fn get_video_path(job_id: String, state: State<AppState>) -> Result<String, String> {
     let work_dir = state.jobs_dir.join(&job_id);
-    for ext in ["mp4", "mkv", "webm", "mov"] {
+    for ext in ["mp4", "mkv", "webm", "mov", "avi"] {
         let p = work_dir.join(format!("video.{}", ext));
         if p.exists() {
             return Ok(p.to_string_lossy().to_string());
@@ -303,6 +311,11 @@ pub fn capture_frame(job_id: String, timestamp_sec: f64, state: State<AppState>)
 // --- Notes Commands ---
 
 #[tauri::command]
+pub fn get_work_dir(job_id: String, state: State<AppState>) -> String {
+    state.jobs_dir.join(&job_id).to_string_lossy().to_string()
+}
+
+#[tauri::command]
 pub fn read_notes(job_id: String, state: State<AppState>) -> Result<String, String> {
     let job = state.db.get_job(&job_id).ok_or("Job not found")?;
     match &job.notes_path {
@@ -365,34 +378,261 @@ pub async fn export_pdf(
 
     let job = state.db.get_job(&job_id).ok_or("Job not found")?;
     let notes_path = job.notes_path.ok_or("No notes to export")?;
+    let notes_dir = PathBuf::from(&notes_path).parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| state.jobs_dir.join(&job_id));
+    let md_content = fs::read_to_string(&notes_path).map_err(|e| e.to_string())?;
 
-    // Run PDF export via Python sidecar module
-    let python = crate::sidecar::find_python(&state.jobs_dir);
-    let sidecar_path = crate::sidecar::find_sidecar(&state.resource_dir);
-    let sidecar_dir = sidecar_path.parent().unwrap_or(&state.resource_dir);
+    // Build HTML with KaTeX + marked.js for rendering markdown with math
+    let html = build_pdf_html(&md_content, &notes_dir);
 
-    let mut cmd = std::process::Command::new(&python);
-    cmd.args([
-        "-c",
-        "import sys, json; args=json.loads(sys.argv[1]); sys.path.insert(0,args['d']); from sidecar import _export_pdf; _export_pdf(args['i'],args['o'])",
-        &serde_json::to_string(&json!({
-            "d": sidecar_dir.to_string_lossy(),
-            "i": notes_path,
-            "o": dest,
-        })).unwrap(),
-    ]);
+    // Use native webview PDF export
+    export_pdf_via_webview(&app, &html, &dest).await
+}
+
+fn build_pdf_html(md_content: &str, notes_dir: &PathBuf) -> String {
+    use pulldown_cmark::{Parser, Options, html};
+
+    // Convert markdown to HTML (skipping math delimiters which we'll handle client-side)
+    // First, protect math blocks from markdown parsing
+    let mut protected = md_content.to_string();
+    let mut math_blocks: Vec<String> = vec![];
+
+    // Protect block math $$...$$
+    let block_re = regex::Regex::new(r"\$\$([\s\S]+?)\$\$").unwrap();
+    protected = block_re.replace_all(&protected, |caps: &regex::Captures| {
+        let idx = math_blocks.len();
+        math_blocks.push(caps[1].to_string());
+        format!("<div class=\"math-block\" data-idx=\"{}\"></div>", idx)
+    }).to_string();
+
+    // Protect inline math $...$ (single $ not preceded/followed by $)
+    // Since Rust regex doesn't support lookaround, manually iterate
+    {
+        let mut result = String::new();
+        let chars: Vec<char> = protected.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i] == '$' && (i + 1 < chars.len() && chars[i + 1] != '$')
+                && (i == 0 || chars[i - 1] != '$')
+            {
+                // Find closing single $
+                if let Some(end) = (i + 1..chars.len()).find(|&j| {
+                    chars[j] == '$' && (j + 1 >= chars.len() || chars[j + 1] != '$')
+                        && chars[j - 1] != '$'
+                }) {
+                    let tex: String = chars[i + 1..end].iter().collect();
+                    let idx = math_blocks.len();
+                    math_blocks.push(tex);
+                    result.push_str(&format!("<span class=\"math-inline\" data-idx=\"{}\"></span>", idx));
+                    i = end + 1;
+                    continue;
+                }
+            }
+            result.push(chars[i]);
+            i += 1;
+        }
+        protected = result;
+    }
+
+    // Parse markdown to HTML
+    let mut opts = Options::empty();
+    opts.insert(Options::ENABLE_TABLES);
+    opts.insert(Options::ENABLE_STRIKETHROUGH);
+    let parser = Parser::new_ext(&protected, opts);
+    let mut html_body = String::new();
+    html::push_html(&mut html_body, parser);
+
+    // Embed images as base64 data URIs (avoids file:// cross-origin issues in webview)
+    let img_re = regex::Regex::new(r#"src="([^"]+)""#).unwrap();
+    html_body = img_re.replace_all(&html_body, |caps: &regex::Captures| {
+        let src = &caps[1];
+        if src.starts_with("http") || src.starts_with("data:") {
+            return caps[0].to_string();
+        }
+        let img_path = if src.starts_with("file://") {
+            PathBuf::from(&src[7..])
+        } else {
+            notes_dir.join(src)
+        };
+        if img_path.exists() {
+            if let Ok(bytes) = fs::read(&img_path) {
+                let ext = img_path.extension().and_then(|e| e.to_str()).unwrap_or("png");
+                let mime = match ext {
+                    "jpg" | "jpeg" => "image/jpeg",
+                    "gif" => "image/gif",
+                    "webp" => "image/webp",
+                    _ => "image/png",
+                };
+                let b64 = base64_encode_bytes(&bytes);
+                return format!("src=\"data:{};base64,{}\"", mime, b64);
+            }
+        }
+        caps[0].to_string()
+    }).to_string();
+
+    // Build JSON array of math expressions for KaTeX
+    let math_json = serde_json::to_string(&math_blocks).unwrap();
+
+    // KaTeX JS+CSS embedded at compile time from node_modules
+    let katex_css = include_str!("../../node_modules/katex/dist/katex.min.css");
+    let katex_js = include_str!("../../node_modules/katex/dist/katex.min.js");
+
+    format!(r#"<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8"/>
+<style>{katex_css}</style>
+<style>
+@page {{ size: A4; margin: 0; }}
+body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        font-size: 11pt; line-height: 1.7; color: #1a1a1a; margin: 0; padding: 2cm; box-sizing: border-box; width: 100%; }}
+h1 {{ font-size: 20pt; margin: 0.8em 0 0.4em; border-bottom: 1px solid #eee; padding-bottom: 0.3em; }}
+h2 {{ font-size: 16pt; margin: 0.7em 0 0.3em; border-bottom: 1px solid #eee; padding-bottom: 0.2em; }}
+h3 {{ font-size: 13pt; margin: 0.6em 0 0.2em; }}
+p {{ margin: 0.5em 0; }}
+ul, ol {{ margin: 0.3em 0; padding-left: 1.5em; }}
+li {{ margin: 0.15em 0; }}
+img {{ max-width: 100%; height: auto; margin: 0.5em 0; border-radius: 4px; }}
+code {{ background: #f6f8fa; padding: 0.15em 0.3em; border-radius: 3px; font-size: 9.5pt;
+        font-family: "SF Mono", Menlo, monospace; }}
+pre {{ background: #f6f8fa; padding: 12px; border-radius: 6px; overflow-x: auto;
+       font-size: 9pt; line-height: 1.4; }}
+pre code {{ background: none; padding: 0; }}
+table {{ border-collapse: collapse; width: 100%; margin: 0.5em 0; }}
+th, td {{ border: 1px solid #ddd; padding: 6px 10px; text-align: left; font-size: 9.5pt; }}
+th {{ background: #f6f8fa; font-weight: 600; }}
+.katex-display {{ margin: 1em 0; text-align: center; }}
+</style>
+</head><body>
+{html_body}
+<script>{katex_js}</script>
+<script>
+const mathExprs = {math_json};
+document.querySelectorAll('.math-block').forEach(el => {{
+  const idx = parseInt(el.dataset.idx);
+  try {{ katex.render(mathExprs[idx].trim(), el, {{displayMode: true, throwOnError: false}}); }}
+  catch(e) {{}}
+}});
+document.querySelectorAll('.math-inline').forEach(el => {{
+  const idx = parseInt(el.dataset.idx);
+  try {{ katex.render(mathExprs[idx].trim(), el, {{displayMode: false, throwOnError: false}}); }}
+  catch(e) {{}}
+}});
+document.title = 'READY';
+</script>
+</body></html>"#)
+}
+
+async fn export_pdf_via_webview(app: &AppHandle, html: &str, dest: &str) -> Result<(), String> {
+    use tauri::WebviewUrl;
+
+    // Write HTML to KaTeX dist dir so font relative paths (fonts/...) resolve correctly
+    let katex_dist = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
+        .join("node_modules/katex/dist");
+    let tmp_html = katex_dist.join(format!("_vid2scribe_pdf_{}.html", uuid::Uuid::new_v4()));
+    fs::write(&tmp_html, html).map_err(|e| format!("Failed to write temp HTML: {}", e))?;
+
+    let file_url = format!("file://{}", tmp_html.to_string_lossy());
+    let url: tauri::Url = file_url.parse().map_err(|e| format!("Bad URL: {}", e))?;
+
+    let label = format!("pdf-export-{}", uuid::Uuid::new_v4().to_string().split('-').next().unwrap());
+    // A4 at 96 DPI: 794×1123 pixels. Use width for layout; height doesn't matter for scrolling content.
+    let pdf_window = tauri::WebviewWindowBuilder::new(
+        app,
+        &label,
+        WebviewUrl::External(url),
+    )
+    .visible(false)
+    .inner_size(794.0, 1123.0)
+    .build()
+    .map_err(|e| format!("Failed to create PDF webview: {}", e))?;
+
+    // Wait for page to signal READY
+    for _ in 0..30 {
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        if let Ok(t) = pdf_window.title() {
+            if t == "READY" {
+                break;
+            }
+        }
+    }
+
+    // Now call native createPDF
     #[cfg(target_os = "macos")]
     {
-        let bundled_libs = sidecar_dir.join("libs");
-        cmd.env("DYLD_LIBRARY_PATH", format!("{}:/opt/homebrew/lib:/usr/local/lib", bundled_libs.to_string_lossy()));
-    }
-    let status = cmd.output().map_err(|e| format!("Failed to run PDF export: {}", e))?;
+        let (pdf_tx, pdf_rx) = tokio::sync::oneshot::channel::<Result<Vec<u8>, String>>();
+        let pdf_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(pdf_tx)));
 
-    if !status.status.success() {
-        let stderr = String::from_utf8_lossy(&status.stderr);
-        return Err(format!("PDF export failed: {}", stderr.trim()));
+        pdf_window.with_webview(move |webview| {
+            use objc2::rc::Retained;
+            use objc2::MainThreadMarker;
+            use objc2_foundation::NSData;
+            use objc2_web_kit::{WKPDFConfiguration, WKWebView};
+
+            unsafe {
+                let wk_webview: Retained<WKWebView> = Retained::retain(webview.inner().cast()).unwrap();
+                let mtm = MainThreadMarker::new_unchecked();
+                let config = WKPDFConfiguration::new(mtm);
+
+                let tx = pdf_tx.clone();
+                let block = block2::RcBlock::new(move |data: *mut NSData, _error: *mut objc2_foundation::NSError| {
+                    let result = if !data.is_null() {
+                        let ns_data = &*data;
+                        Ok(ns_data.to_vec())
+                    } else {
+                        Err("PDF generation failed".to_string())
+                    };
+                    if let Some(sender) = tx.lock().unwrap().take() {
+                        let _ = sender.send(result);
+                    }
+                });
+
+                wk_webview.createPDFWithConfiguration_completionHandler(
+                    Some(&config),
+                    &block,
+                );
+            }
+        }).map_err(|e| format!("with_webview failed: {}", e))?;
+
+        let pdf_data = pdf_rx.await
+            .map_err(|_| "PDF channel closed".to_string())?
+            .map_err(|e| e)?;
+
+        fs::write(dest, &pdf_data).map_err(|e| format!("Failed to write PDF: {}", e))?;
     }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        return Err("PDF export via webview is only supported on macOS".to_string());
+    }
+
+    let _ = pdf_window.close();
+    let _ = fs::remove_file(&tmp_html);
     Ok(())
+}
+
+fn base64_encode_bytes(data: &[u8]) -> String {
+    const CHARS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(CHARS[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(CHARS[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(CHARS[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(CHARS[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
 }
 
 #[tauri::command]
@@ -404,7 +644,8 @@ pub fn export_bulk(job_ids: Vec<String>, target_dir: String, state: State<AppSta
                 let safe_title: String = job.title.chars()
                     .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' })
                     .collect();
-                let zip_name = format!("{}-{}.zip", safe_title.trim(), &id[..6.min(id.len())]);
+                let id_prefix: String = id.chars().take(6).collect();
+                let zip_name = format!("{}-{}.zip", safe_title.trim(), id_prefix);
                 let zip_path = PathBuf::from(&target_dir).join(zip_name);
                 let md_name = format!("{}.md", safe_title.trim());
                 let _ = export_notes_as_zip(notes_path, &zip_path.to_string_lossy(), &md_name);
@@ -457,7 +698,8 @@ pub async fn download_models(state: State<'_, AppState>, app: AppHandle) -> Resu
         fs::create_dir_all(&whisper_dir).map_err(|e| e.to_string())?;
 
         // Download from HuggingFace using Python (handles the multi-file repo)
-        let python = crate::sidecar::find_python(&state.jobs_dir);
+        let app_data_for_python = state.jobs_dir.parent().unwrap().to_path_buf();
+        let python = crate::sidecar::find_python(&app_data_for_python);
         let script = format!(
             "from huggingface_hub import snapshot_download; snapshot_download('mlx-community/whisper-base-mlx', local_dir='{}')",
             whisper_dir.to_string_lossy().replace('\'', "\\'")
@@ -490,8 +732,75 @@ pub fn read_settings(state: State<AppState>) -> AppSettings {
 }
 
 #[tauri::command]
-pub fn write_settings(settings_val: AppSettings, state: State<AppState>) -> Result<(), String> {
+pub async fn write_settings(
+    settings_val: AppSettings,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), String> {
     settings::save_settings(&state.settings_path, &settings_val);
+
+    // Respawn sidecar with updated environment so API key / backend changes take effect
+    let resource_dir = &state.resource_dir;
+    let app_data = state.jobs_dir.parent().unwrap().to_path_buf();
+    let python_bin = crate::sidecar::find_python(&app_data);
+    let sidecar_path = crate::sidecar::find_sidecar(resource_dir);
+    let models_dir = app_data.join("models");
+
+    let mut env_vars = vec![
+        ("VENV_PYTHON".to_string(), python_bin.clone()),
+        ("MODELS_DIR".to_string(), models_dir.to_string_lossy().to_string()),
+        ("PREFERRED_AI_BACKEND".to_string(), settings_val.preferred_ai_backend.clone()),
+        ("YT_DLP_COOKIES_BROWSER".to_string(), settings_val.browser_for_cookies.clone()),
+    ];
+    if let Some(key) = &settings_val.api_keys.anthropic {
+        env_vars.push(("ANTHROPIC_API_KEY".to_string(), key.clone()));
+    }
+    if let Some(key) = &settings_val.api_keys.openai {
+        env_vars.push(("OPENAI_API_KEY".to_string(), key.clone()));
+    }
+    if let Some(key) = &settings_val.api_keys.openrouter {
+        env_vars.push(("OPENROUTER_API_KEY".to_string(), key.clone()));
+    }
+
+    // Get the event_tx from the app — create a new channel that feeds the same event loop
+    // We replace the sidecar in the existing Arc<Mutex<Option<Sidecar>>>
+    let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+
+    let new_sidecar = Sidecar::spawn(&python_bin, &sidecar_path, env_vars, event_tx).await;
+    {
+        let mut guard = state.sidecar.lock().await;
+        *guard = Some(new_sidecar);
+    }
+
+    // Spawn a reader for events from the new sidecar
+    let app_handle = app.clone();
+    tokio::spawn(async move {
+        while let Some(event) = event_rx.recv().await {
+            let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
+
+            if event_type == "sidecar_crashed" {
+                let state = app_handle.state::<AppState>();
+                state.db.mark_running_as_error("Sidecar process crashed. Retry to resume.");
+                let mut sched = state.scheduler.lock().await;
+                sched.reset_all();
+                let _ = app_handle.emit("jobs-changed", ());
+                continue;
+            }
+
+            if matches!(event_type, "stage_start" | "done" | "error" | "title" | "progress") {
+                let state = app_handle.state::<AppState>();
+                let _ = crate::commands::do_process_event(&event, &state, &app_handle).await;
+            }
+
+            if event_type == "progress" {
+                let _ = app_handle.emit("job-event", &event);
+            } else {
+                let _ = app_handle.emit("jobs-changed", ());
+                let _ = app_handle.emit("job-event", &event);
+            }
+        }
+    });
+
     Ok(())
 }
 
@@ -664,7 +973,7 @@ fn next_stage(current: &str) -> Option<String> {
 // --- Helpers ---
 
 fn find_video_in_dir(work_dir: &PathBuf) -> Result<String, String> {
-    for ext in ["mp4", "mkv", "webm", "mov"] {
+    for ext in ["mp4", "mkv", "webm", "mov", "avi"] {
         let p = work_dir.join(format!("video.{}", ext));
         if p.exists() {
             return Ok(p.to_string_lossy().to_string());
@@ -707,25 +1016,41 @@ fn export_notes_as_zip(notes_path: &str, zip_path: &str, md_filename: &str) -> R
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
 
+    let notes_dir = PathBuf::from(notes_path).parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
     let md_content = fs::read_to_string(notes_path).map_err(|e| e.to_string())?;
 
-    // Find all image references: vid2scribe://file/... or absolute paths to slide PNGs
-    let re = regex::Regex::new(r"vid2scribe://file/([^\s)]+)").unwrap();
-    let mut images: Vec<(String, String)> = vec![]; // (original_url, filename)
+    // Find all image references: relative paths like ![...](filename.png)
+    // Match markdown image syntax with relative filenames (not http/https URLs)
+    let re = regex::Regex::new(r"!\[[^\]]*\]\(([^)]+)\)").unwrap();
+    let mut images: Vec<(PathBuf, String)> = vec![]; // (absolute_path, zip_relative_path)
     let mut rewritten_md = md_content.clone();
 
     for cap in re.captures_iter(&md_content) {
         let full_match = cap.get(0).unwrap().as_str();
-        let path = urlencoding::decode(cap.get(1).unwrap().as_str())
-            .unwrap_or_default()
-            .to_string();
-        let filename = PathBuf::from(&path)
+        let img_ref = cap.get(1).unwrap().as_str();
+
+        // Skip external URLs and data URIs
+        if img_ref.starts_with("http://") || img_ref.starts_with("https://") || img_ref.starts_with("data:") {
+            continue;
+        }
+
+        let abs_path = notes_dir.join(img_ref);
+        if !abs_path.exists() {
+            continue;
+        }
+
+        let filename = PathBuf::from(img_ref)
             .file_name()
             .map(|f| f.to_string_lossy().to_string())
             .unwrap_or_else(|| "image.png".to_string());
-        let relative = format!("slides/{}", filename);
-        rewritten_md = rewritten_md.replace(full_match, &relative);
-        images.push((path, relative));
+        let zip_rel = format!("slides/{}", filename);
+
+        // Rewrite to slides/ subfolder in the zip
+        let new_ref = full_match.replace(img_ref, &zip_rel);
+        rewritten_md = rewritten_md.replace(full_match, &new_ref);
+        images.push((abs_path, zip_rel));
     }
 
     // Create zip
@@ -739,10 +1064,9 @@ fn export_notes_as_zip(notes_path: &str, zip_path: &str, md_filename: &str) -> R
 
     // Write images
     for (abs_path, rel_path) in &images {
-        let img_path = PathBuf::from(abs_path);
-        if img_path.exists() {
+        if abs_path.exists() {
             let mut buf = Vec::new();
-            fs::File::open(&img_path).and_then(|mut f| f.read_to_end(&mut buf)).ok();
+            fs::File::open(abs_path).and_then(|mut f| f.read_to_end(&mut buf)).ok();
             if !buf.is_empty() {
                 zip.start_file(rel_path, options).map_err(|e| e.to_string())?;
                 zip.write_all(&buf).map_err(|e| e.to_string())?;
@@ -863,22 +1187,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vid2scribe_test_{}", Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
 
-        // Create a fake image file
+        // Create a fake image file in the same directory as notes.md
         let img_path = dir.join("slide_001.png");
         let img_bytes = b"fake png data for testing";
         fs::write(&img_path, img_bytes).unwrap();
 
-        // Encode the image path as a vid2scribe URL
-        let img_path_str = img_path.to_string_lossy().to_string();
-        let encoded_path = urlencoding::encode(&img_path_str);
-        let md_content = format!(
-            "# Lecture Notes\n\n![slide](vid2scribe://file/{})\n\nSome text here.\n",
-            encoded_path
-        );
+        // Use relative path in markdown (the new format)
+        let md_content = "# Lecture Notes\n\n![slide](slide_001.png)\n\nSome text here.\n";
 
         let notes_path = dir.join("notes.md");
         let zip_path = dir.join("output.zip");
-        fs::write(&notes_path, &md_content).unwrap();
+        fs::write(&notes_path, md_content).unwrap();
 
         let result = export_notes_as_zip(
             &notes_path.to_string_lossy(),
@@ -892,13 +1211,13 @@ mod tests {
         let mut archive = zip::ZipArchive::new(file).unwrap();
         assert_eq!(archive.len(), 2); // markdown + 1 image
 
-        // Check that markdown has rewritten paths
+        // Check that markdown has rewritten paths to slides/ subfolder
         {
             let mut md_file = archive.by_name("lecture.md").unwrap();
             let mut buf = String::new();
             md_file.read_to_string(&mut buf).unwrap();
             assert!(buf.contains("slides/slide_001.png"));
-            assert!(!buf.contains("vid2scribe://file/"));
+            assert!(!buf.contains("](slide_001.png)"));
         }
 
         // Check that image is in slides/ folder

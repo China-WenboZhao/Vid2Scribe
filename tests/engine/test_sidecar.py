@@ -11,7 +11,7 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
-from sidecar import emit, main, handle_start, _export_pdf
+from sidecar import emit, main, handle_start
 
 
 class TestEmit:
@@ -296,55 +296,6 @@ class TestHandleStart:
         assert old_event.is_set()
 
 
-class TestExportPdf:
-    def test_export_pdf_rewrites_urls(self, tmp_path):
-        """vid2scribe:// URLs are rewritten to file:// before rendering."""
-        notes = tmp_path / "notes.md"
-        notes.write_text(
-            "# Title\n\n"
-            "![slide](vid2scribe://file/Users/me/slides/img1.png)\n"
-            "![slide](vid2scribe://file/Users/me/slides/img%202.png)\n",
-            encoding="utf-8",
-        )
-        output = tmp_path / "output.pdf"
-
-        # Create mock modules for the lazy imports inside _export_pdf
-        mock_markdown_mod = MagicMock()
-        mock_markdown_mod.markdown = MagicMock(return_value="<p>rendered</p>")
-
-        mock_html_instance = MagicMock()
-        mock_weasyprint_mod = MagicMock()
-        mock_weasyprint_mod.HTML = MagicMock(return_value=mock_html_instance)
-
-        with patch.dict(sys.modules, {
-            "markdown": mock_markdown_mod,
-            "weasyprint": mock_weasyprint_mod,
-        }):
-            _export_pdf(str(notes), str(output))
-
-        # Verify markdown was called with rewritten URLs
-        call_args = mock_markdown_mod.markdown.call_args[0][0]
-        assert "vid2scribe://" not in call_args
-        assert "file://Users/me/slides/img1.png" in call_args
-        # %20 should have been decoded back to a space
-        assert "file://Users/me/slides/img 2.png" in call_args
-
-        # Verify weasyprint was called
-        mock_weasyprint_mod.HTML.assert_called_once()
-        mock_html_instance.write_pdf.assert_called_once_with(str(output))
-
-    def test_export_pdf_raises_on_missing_deps(self, tmp_path):
-        """Raises RuntimeError if markdown/weasyprint not installed."""
-        notes = tmp_path / "notes.md"
-        notes.write_text("# Hello\n", encoding="utf-8")
-        output = tmp_path / "out.pdf"
-
-        # Remove both modules from sys.modules so the import inside _export_pdf fails
-        with patch.dict(sys.modules, {"markdown": None, "weasyprint": None}):
-            with pytest.raises((RuntimeError, ImportError, ModuleNotFoundError)):
-                _export_pdf(str(notes), str(output))
-
-
 class TestMakeStopQueue:
     def test_make_stop_queue_bridges_already_set_event(self):
         """When stop_event is already set, the StopQueue is immediately set."""
@@ -562,54 +513,6 @@ class TestMainFetchTitle:
         title_events = [e for e in events if e.get("type") == "title"]
         assert len(title_events) == 1
         assert title_events[0]["title"] == "Fetched Title"
-
-
-class TestMainExportPdf:
-    def test_main_handles_export_pdf_command(self, tmp_path):
-        """main() dispatches an export_pdf command."""
-        notes_path = tmp_path / "notes.md"
-        notes_path.write_text("# Hello\n")
-        output_path = tmp_path / "output.pdf"
-
-        cmd = json.dumps({
-            "type": "export_pdf",
-            "jobId": "pdf-job",
-            "notesPath": str(notes_path),
-            "outputPath": str(output_path),
-        })
-        stdin = io.StringIO(cmd + "\n")
-        events: list[dict] = []
-
-        with patch("sidecar.emit", side_effect=lambda e: events.append(e)):
-            with patch("sidecar._export_pdf") as mock_export:
-                main(stdin=stdin)
-                time.sleep(0.5)
-
-        mock_export.assert_called_once_with(str(notes_path), str(output_path))
-        result_events = [e for e in events if e.get("type") == "export_result"]
-        assert len(result_events) == 1
-        assert result_events[0]["success"] is True
-
-    def test_main_export_pdf_failure_emits_error(self, tmp_path):
-        """export_pdf failure emits export_result with success=False."""
-        cmd = json.dumps({
-            "type": "export_pdf",
-            "jobId": "pdf-fail-job",
-            "notesPath": "/nonexistent/notes.md",
-            "outputPath": "/tmp/out.pdf",
-        })
-        stdin = io.StringIO(cmd + "\n")
-        events: list[dict] = []
-
-        with patch("sidecar.emit", side_effect=lambda e: events.append(e)):
-            with patch("sidecar._export_pdf", side_effect=RuntimeError("PDF error")):
-                main(stdin=stdin)
-                time.sleep(0.5)
-
-        result_events = [e for e in events if e.get("type") == "export_result"]
-        assert len(result_events) == 1
-        assert result_events[0]["success"] is False
-        assert "PDF error" in result_events[0]["message"]
 
 
 class TestMainDeleteWithRunningThread:

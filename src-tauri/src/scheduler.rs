@@ -19,6 +19,7 @@ pub struct ResourceScheduler {
     extract: StageSlots,
     transcribe: StageSlots,
     generate: StageSlots,
+    noop: StageSlots,
 }
 
 impl ResourceScheduler {
@@ -28,6 +29,7 @@ impl ResourceScheduler {
             extract: StageSlots { limit: std::cmp::max(1, cpu_count / 2), active: 0, queue: VecDeque::new() },
             transcribe: StageSlots { limit: 4, active: 0, queue: VecDeque::new() },
             generate: StageSlots { limit: 2, active: 0, queue: VecDeque::new() },
+            noop: StageSlots { limit: 0, active: 0, queue: VecDeque::new() },
         }
     }
 
@@ -68,13 +70,21 @@ impl ResourceScheduler {
         }
     }
 
+    pub fn reset_all(&mut self) {
+        for stage in ["download", "extract", "transcribe", "generate"] {
+            let slots = self.get_stage_mut(stage);
+            slots.active = 0;
+            slots.queue.clear();
+        }
+    }
+
     fn get_stage_mut(&mut self, stage: &str) -> &mut StageSlots {
         match stage {
             "download" => &mut self.download,
             "extract" => &mut self.extract,
             "transcribe" => &mut self.transcribe,
             "generate" => &mut self.generate,
-            _ => &mut self.download,
+            _ => &mut self.noop,
         }
     }
 }
