@@ -152,6 +152,19 @@ def build_text_instructions(title: str) -> str:
     )
 
 
+def _strip_preamble(content: str) -> str:
+    """Remove any LLM preamble before the first markdown heading."""
+    idx = content.find("\n#")
+    if idx > 0 and not content[:idx].strip().startswith("#"):
+        return content[idx + 1:]
+    if content.startswith("#"):
+        return content
+    idx = content.find("#")
+    if idx > 0:
+        return content[idx:]
+    return content
+
+
 def _rewrite_to_relative_paths(content: str, work_dir: Path) -> str:
     """Rewrite absolute file:// URLs to relative paths (relative to work_dir)."""
     work_dir_str = str(work_dir)
@@ -218,6 +231,7 @@ def _run_with_cli(
         )
 
     content = "".join(full_content)
+    content = _strip_preamble(content)
     content = _rewrite_to_relative_paths(content, work_dir)
     tmp_file.write_text(content, encoding="utf-8")
     os.replace(tmp_file, notes_file)
@@ -267,6 +281,7 @@ def _run_with_anthropic_api(
             full_content.append(text)
 
     content_str = "".join(full_content)
+    content_str = _strip_preamble(content_str)
     content_str = _rewrite_to_relative_paths(content_str, work_dir)
     tmp_file.write_text(content_str, encoding="utf-8")
     os.replace(tmp_file, notes_file)
@@ -325,6 +340,7 @@ def _run_with_chat_api(
                 on_chunk(chunk_text)
                 full_content.append(chunk_text)
     content_str = "".join(full_content)
+    content_str = _strip_preamble(content_str)
     content_str = _rewrite_to_relative_paths(content_str, work_dir)
     tmp_file.write_text(content_str, encoding="utf-8")
     os.replace(tmp_file, notes_file)
@@ -340,7 +356,8 @@ Rules:
 4. Structure with headings (##), bullet points, and tables where appropriate.
 5. Use LaTeX for math: $...$ inline, $$...$$ display.
 6. Write in the same language as the transcript.
-7. Do NOT just describe what's on slides — write notes as if you're a student capturing the lecture content."""
+7. Do NOT just describe what's on slides — write notes as if you're a student capturing the lecture content.
+8. Start directly with the markdown heading. Do NOT include any preamble, explanation, or commentary about the task."""
 
 
 def _load_transcript(work_dir: Path) -> list[dict]:
@@ -539,6 +556,7 @@ def _generate_advanced(
         "3. Embed slide images at correct positions: ![Slide N](filename)\n"
         "4. Use LaTeX math: $...$ inline, $$...$$ display.\n"
         "5. Write in the same language as the transcript.\n"
+        "6. Start directly with the markdown heading. Do NOT include any preamble or commentary.\n"
     )
     pass2_user = f"Lecture title: {title}\n\n## SLIDE EXTRACTIONS:\n\n{extraction}\n\n## TRANSCRIPT:\n\n"
     for i, sec in enumerate(sections, start=1):
