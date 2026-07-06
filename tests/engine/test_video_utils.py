@@ -105,7 +105,7 @@ class TestRunCmd:
 
 class TestDownloadVideo:
     @patch("engine.pipeline.video_utils._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.video_utils.subprocess.Popen")
     def test_download_video_success(self, mock_popen, mock_find_yt, mock_flags, tmp_path):
         """Downloads video successfully."""
@@ -124,7 +124,7 @@ class TestDownloadVideo:
         assert result == video_file
 
     @patch("engine.pipeline.video_utils._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.video_utils.subprocess.Popen")
     def test_download_video_stop_terminates(self, mock_popen, mock_find_yt, mock_flags, tmp_path):
         """Stop event terminates the process and raises StopIteration."""
@@ -144,7 +144,7 @@ class TestDownloadVideo:
         mock_proc.terminate.assert_called_once()
 
     @patch("engine.pipeline.video_utils._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.video_utils.subprocess.Popen")
     def test_download_video_nonzero_exit_raises(self, mock_popen, mock_find_yt, mock_flags, tmp_path):
         """Non-zero exit raises RuntimeError."""
@@ -266,7 +266,7 @@ class TestFindYtDlp:
         with patch("engine.pipeline.video_utils.sys.executable", str(fake_python)):
             result = _find_yt_dlp()
 
-        assert result == str(fake_yt_dlp)
+        assert result == [str(fake_yt_dlp)]
 
     def test_find_yt_dlp_on_path(self, tmp_path):
         """Falls back to shutil.which when sibling doesn't exist."""
@@ -280,7 +280,7 @@ class TestFindYtDlp:
             with patch("engine.pipeline.video_utils.shutil.which", return_value="/usr/local/bin/yt-dlp"):
                 result = _find_yt_dlp()
 
-        assert result == "/usr/local/bin/yt-dlp"
+        assert result == ["/usr/local/bin/yt-dlp"]
 
     def test_find_yt_dlp_not_found_raises(self, tmp_path):
         """Raises RuntimeError when yt-dlp is not found anywhere."""
@@ -297,7 +297,7 @@ class TestFindYtDlp:
 
 class TestDownloadVideoPolling:
     @patch("engine.pipeline.video_utils._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.video_utils.subprocess.Popen")
     def test_download_video_stop_kills_on_timeout(self, mock_popen, mock_find_yt, mock_flags, tmp_path):
         """When terminate doesn't stop process within timeout, kill is called."""
@@ -319,7 +319,7 @@ class TestDownloadVideoPolling:
         mock_proc.kill.assert_called_once()
 
     @patch("engine.pipeline.video_utils._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.video_utils.subprocess.Popen")
     def test_download_video_no_file_after_success_raises(self, mock_popen, mock_find_yt, mock_flags, tmp_path):
         """Raises RuntimeError when yt-dlp succeeds but no video file found."""
@@ -334,7 +334,7 @@ class TestDownloadVideoPolling:
             download_video("http://example.com/vid", tmp_path)
 
     @patch("engine.pipeline.video_utils._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.video_utils._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.video_utils.subprocess.Popen")
     def test_download_video_resumes_with_part_file(self, mock_popen, mock_find_yt, mock_flags, tmp_path):
         """Adds -c flag when .part files exist for resume."""

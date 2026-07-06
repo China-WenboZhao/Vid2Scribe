@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -127,11 +128,10 @@ def run_transcribe(
     if not url.startswith("file://"):
         on_progress(job_id, "transcribe", 0, "fetching subtitles...")
 
-        yt_dlp_bin = _find_yt_dlp()
+        yt_dlp_cmd = _find_yt_dlp()
         out_template = str(work_dir / "video")
 
-        cmd = [
-            yt_dlp_bin,
+        cmd = yt_dlp_cmd + [
             "--no-playlist",
             "--skip-download",
             "--write-subs",
@@ -188,9 +188,10 @@ def run_transcribe(
         segments = _transcribe_with_whisper(audio_path, on_progress, job_id)
         if not segments:
             raise RuntimeError(
-                "Speech-to-text transcription failed (mlx-whisper returned no segments)"
+                "Speech-to-text transcription failed. Ensure the whisper model "
+                "is downloaded (check Settings → Download Models)."
             )
-        source = "mlx-whisper"
+        source = "whisper"
         language = "en"
 
     if not segments:
@@ -223,6 +224,31 @@ def _detect_language(filename: str) -> str:
 
 
 
+def _run_whisper_cli(
+    whisper_bin: str, model_path: str, audio_path: Path
+) -> Optional[list[dict]]:
+    """Run whisper-cli and parse its SRT output into segments."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        out_prefix = Path(tmp) / "out"
+        result = subprocess.run(
+            [
+                whisper_bin,
+                "-m", model_path,
+                "-f", str(audio_path),
+                "-osrt",
+                "-of", str(out_prefix),
+            ],
+            capture_output=True, text=True, timeout=600,
+        )
+        srt_file = Path(f"{out_prefix}.srt")
+        if result.returncode != 0 or not srt_file.exists():
+            return None
+        content = srt_file.read_text(encoding="utf-8", errors="replace")
+    segments = _parse_srt(content)
+    return segments if segments else None
+
+
 def _extract_audio(video_path: Path, work_dir: Path) -> Optional[Path]:
     """Extract audio from video to WAV using ffmpeg."""
     audio_path = work_dir / "audio.wav"
@@ -250,7 +276,22 @@ def _transcribe_with_whisper(
     on_progress: Callable[[str, str, int, str], None],
     job_id: str,
 ) -> Optional[list[dict]]:
-    """Transcribe audio using mlx-whisper (base model, Apple Silicon GPU)."""
+    """Transcribe audio using whisper-cli (GGML) or mlx-whisper fallback."""
+    import os
+    import shutil
+
+    # Try whisper-cli (works in both bundled and dev mode if installed)
+    whisper_bin = shutil.which("whisper-cli")
+    models_dir = os.environ.get("MODELS_DIR", "")
+    ggml_model = os.path.join(models_dir, "ggml-base.bin") if models_dir else ""
+
+    if whisper_bin and ggml_model and os.path.isfile(ggml_model):
+        on_progress(job_id, "transcribe", 30, "running speech-to-text (whisper.cpp)...")
+        return _run_whisper_cli(whisper_bin, ggml_model, audio_path)
+
+    # Fallback: mlx-whisper (only works in dev mode, not frozen)
+    if getattr(sys, 'frozen', False):
+        return None
     try:
         import mlx_whisper
     except ImportError:
@@ -258,9 +299,6 @@ def _transcribe_with_whisper(
 
     on_progress(job_id, "transcribe", 30, "running speech-to-text (mlx-whisper)...")
 
-    # Use models from MODELS_DIR if set (app data), else HuggingFace download
-    import os
-    models_dir = os.environ.get("MODELS_DIR", "")
     whisper_path = os.path.join(models_dir, "whisper-base-mlx") if models_dir else ""
     if whisper_path and os.path.isdir(whisper_path):
         repo = whisper_path

@@ -146,7 +146,7 @@ class TestRunTranscribe:
         on_progress.assert_called_once_with("j1", "transcribe", 100, "transcript already exists")
 
     @patch("engine.pipeline.transcribe.subprocess.run")
-    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.transcribe._yt_dlp_browser_flags", return_value=[])
     def test_downloads_subtitles_srt(self, mock_flags, mock_find_yt, mock_subproc, tmp_path):
         """Downloads and parses SRT subtitles via yt-dlp."""
@@ -189,7 +189,7 @@ class TestRunTranscribe:
     @patch("engine.pipeline.transcribe._extract_audio")
     @patch("engine.pipeline.transcribe.find_video_file")
     @patch("engine.pipeline.transcribe.subprocess.run")
-    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.transcribe._yt_dlp_browser_flags", return_value=[])
     def test_whisper_fallback(
         self, mock_flags, mock_find_yt, mock_subproc, mock_find_video,
@@ -381,7 +381,7 @@ class TestRunTranscribeYtDlpFlow:
     """Additional tests for run_transcribe yt-dlp subprocess flows."""
 
     @patch("engine.pipeline.transcribe.subprocess.run")
-    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.transcribe._yt_dlp_browser_flags", return_value=[])
     def test_run_transcribe_timeout_still_checks_subtitles(
         self, mock_flags, mock_find_yt, mock_subproc, tmp_path
@@ -414,7 +414,7 @@ class TestRunTranscribeYtDlpFlow:
     @patch("engine.pipeline.transcribe._extract_audio")
     @patch("engine.pipeline.transcribe.find_video_file")
     @patch("engine.pipeline.transcribe.subprocess.run")
-    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.transcribe._yt_dlp_browser_flags", return_value=[])
     def test_run_transcribe_whisper_fails_raises_runtime_error(
         self, mock_flags, mock_find_yt, mock_subproc, mock_find_video,
@@ -433,14 +433,14 @@ class TestRunTranscribeYtDlpFlow:
 
         mock_whisper.return_value = None
 
-        with pytest.raises(RuntimeError, match="mlx-whisper returned no segments"):
+        with pytest.raises(RuntimeError, match="Speech-to-text transcription failed"):
             run_transcribe(
                 work_dir=tmp_path, url="http://example.com/vid", job_id="j6",
                 on_stage=MagicMock(), on_progress=MagicMock(),
             )
 
     @patch("engine.pipeline.transcribe.subprocess.run")
-    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.transcribe._yt_dlp_browser_flags", return_value=[])
     def test_run_transcribe_parses_vtt(self, mock_flags, mock_find_yt, mock_subproc, tmp_path):
         """Parses VTT subtitles when .vtt file is created by yt-dlp."""
@@ -493,7 +493,7 @@ class TestRunTranscribeYtDlpFlow:
     @patch("engine.pipeline.transcribe._extract_audio")
     @patch("engine.pipeline.transcribe.find_video_file")
     @patch("engine.pipeline.transcribe.subprocess.run")
-    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.transcribe._yt_dlp_browser_flags", return_value=[])
     def test_run_transcribe_no_video_file_raises(
         self, mock_flags, mock_find_yt, mock_subproc, mock_find_video,
@@ -512,7 +512,7 @@ class TestRunTranscribeYtDlpFlow:
     @patch("engine.pipeline.transcribe._extract_audio")
     @patch("engine.pipeline.transcribe.find_video_file")
     @patch("engine.pipeline.transcribe.subprocess.run")
-    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.transcribe._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.transcribe._yt_dlp_browser_flags", return_value=[])
     def test_run_transcribe_audio_extraction_fails_raises(
         self, mock_flags, mock_find_yt, mock_subproc, mock_find_video,

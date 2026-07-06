@@ -16,6 +16,8 @@
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
+    "bundle:sidecar": "./scripts/bundle-sidecar.sh",
+    "build:dmg": "./scripts/bundle-sidecar.sh && tauri build --bundles dmg",
     "test": "vitest run --reporter=verbose",
     "test:watch": "vitest --reporter=verbose"
   },

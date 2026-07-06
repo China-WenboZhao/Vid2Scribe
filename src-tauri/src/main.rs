@@ -90,13 +90,22 @@ fn main() {
             });
 
             // Spawn sidecar in background after app is ready
-            let python_bin = sidecar::find_python(&app_data);
-            let sidecar_path = sidecar::find_sidecar(&resource_dir);
+            let (sidecar_bin, sidecar_args) = sidecar::find_sidecar_command(&resource_dir, &app_data);
 
             let models_dir = app_data.join("models");
             let loaded_settings = settings::load_settings(&settings_path_clone);
+
+            // Prepend MacOS dir to PATH so sidecar can find bundled ffmpeg/ffprobe
+            let macos_dir = resource_dir.parent().unwrap_or(&resource_dir).join("MacOS");
+            let sys_path = std::env::var("PATH").unwrap_or_default();
+            let path_env = if macos_dir.exists() {
+                format!("{}:{}", macos_dir.to_string_lossy(), sys_path)
+            } else {
+                sys_path
+            };
+
             let mut env_vars = vec![
-                ("VENV_PYTHON".to_string(), python_bin.clone()),
+                ("PATH".to_string(), path_env),
                 ("MODELS_DIR".to_string(), models_dir.to_string_lossy().to_string()),
                 ("PREFERRED_AI_BACKEND".to_string(), loaded_settings.preferred_ai_backend.clone()),
                 ("YT_DLP_COOKIES_BROWSER".to_string(), loaded_settings.browser_for_cookies.clone()),
@@ -113,7 +122,7 @@ fn main() {
 
             let sidecar_ref = sidecar_arc.clone();
             tauri::async_runtime::spawn(async move {
-                let handle = sidecar::Sidecar::spawn(&python_bin, &sidecar_path, env_vars, event_tx).await;
+                let handle = sidecar::Sidecar::spawn(&sidecar_bin, &sidecar_args, env_vars, event_tx).await;
                 let mut guard = sidecar_ref.lock().await;
                 *guard = Some(handle);
             });

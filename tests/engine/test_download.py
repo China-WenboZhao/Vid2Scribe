@@ -13,7 +13,7 @@ from tests.engine.conftest import mock_env
 
 class TestFetchTitle:
     @patch("engine.pipeline.download._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.download._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.download._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.download.subprocess.run")
     def test_fetch_title_from_yt_dlp(self, mock_run, mock_find_yt, mock_flags):
         """Returns title from yt-dlp stdout."""
@@ -31,7 +31,7 @@ class TestFetchTitle:
         assert "title" in cmd
 
     @patch("engine.pipeline.download._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.download._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.download._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.download.subprocess.run")
     def test_fetch_title_na_falls_through(self, mock_run, mock_find_yt, mock_flags, tmp_path):
         """When yt-dlp returns 'NA', falls back to ffprobe."""
@@ -49,7 +49,7 @@ class TestFetchTitle:
         assert mock_run.call_count == 2
 
     @patch("engine.pipeline.download._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.download._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.download._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.download.subprocess.run")
     def test_fetch_title_empty_falls_through(self, mock_run, mock_find_yt, mock_flags, tmp_path):
         """When yt-dlp returns empty, falls back to ffprobe."""
@@ -65,7 +65,7 @@ class TestFetchTitle:
         assert result == "Video From Metadata"
 
     @patch("engine.pipeline.download._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.download._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.download._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.download.subprocess.run")
     def test_fetch_title_both_fail_returns_none(self, mock_run, mock_find_yt, mock_flags, tmp_path):
         """Returns None when both yt-dlp and ffprobe fail."""
@@ -78,7 +78,7 @@ class TestFetchTitle:
         assert result is None
 
     @patch("engine.pipeline.download._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.download._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.download._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.download.subprocess.run")
     def test_fetch_title_no_video_path_returns_none(self, mock_run, mock_find_yt, mock_flags):
         """Returns None when yt-dlp fails and no video_path provided."""
@@ -88,7 +88,7 @@ class TestFetchTitle:
         assert result is None
 
     @patch("engine.pipeline.download._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.download._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.download._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.download.subprocess.run")
     def test_fetch_title_sets_browser_env(self, mock_run, mock_find_yt, mock_flags):
         """When browser param is passed, sets YT_DLP_COOKIES_BROWSER env var."""
@@ -101,7 +101,7 @@ class TestFetchTitle:
             assert os.environ.get("YT_DLP_COOKIES_BROWSER") == "chrome"
 
     @patch("engine.pipeline.download._yt_dlp_browser_flags", return_value=[])
-    @patch("engine.pipeline.download._find_yt_dlp", return_value="yt-dlp")
+    @patch("engine.pipeline.download._find_yt_dlp", return_value=["yt-dlp"])
     @patch("engine.pipeline.download.subprocess.run")
     def test_fetch_title_ffprobe_empty_returns_none(self, mock_run, mock_find_yt, mock_flags, tmp_path):
         """Returns None when ffprobe returns empty string."""

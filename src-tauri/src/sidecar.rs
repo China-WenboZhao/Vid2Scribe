@@ -12,13 +12,13 @@ pub struct Sidecar {
 
 impl Sidecar {
     pub async fn spawn(
-        python_bin: &str,
-        sidecar_path: &PathBuf,
+        bin: &str,
+        args: &[String],
         env_vars: Vec<(String, String)>,
         event_tx: mpsc::UnboundedSender<Value>,
     ) -> Self {
-        let mut cmd = Command::new(python_bin);
-        cmd.arg(sidecar_path)
+        let mut cmd = Command::new(bin);
+        cmd.args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
@@ -85,15 +85,45 @@ impl Sidecar {
     }
 }
 
+/// Locate the sidecar executable or Python interpreter + script.
+/// Returns (binary_path, args) — in bundled mode the binary IS the sidecar,
+/// in dev mode it's python3 with sidecar.py as an argument.
+pub fn find_sidecar_command(resource_dir: &PathBuf, app_dir: &PathBuf) -> (String, Vec<String>) {
+    // Tauri places externalBin files in Contents/MacOS/ (sibling of the main binary).
+    // resource_dir points to Contents/Resources/, so go up one and into MacOS/.
+    let macos_dir = resource_dir.parent().unwrap_or(resource_dir).join("MacOS");
+
+    // Check Contents/MacOS/sidecar (Tauri strips the target triple at runtime)
+    let bundled_bin = macos_dir.join("sidecar");
+    if bundled_bin.exists() {
+        return (bundled_bin.to_string_lossy().to_string(), vec![]);
+    }
+
+    // Check with platform suffix
+    #[cfg(target_arch = "aarch64")]
+    let suffixed = macos_dir.join("sidecar-aarch64-apple-darwin");
+    #[cfg(target_arch = "x86_64")]
+    let suffixed = macos_dir.join("sidecar-x86_64-apple-darwin");
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    let suffixed = macos_dir.join("sidecar");
+
+    if suffixed.exists() {
+        return (suffixed.to_string_lossy().to_string(), vec![]);
+    }
+
+    // Dev/fallback: use Python interpreter + sidecar.py script
+    let python = find_python(app_dir);
+    let script = find_sidecar_script(resource_dir);
+    (python, vec![script.to_string_lossy().to_string()])
+}
+
 pub fn find_python(_app_dir: &PathBuf) -> String {
-    // Check VENV_PYTHON env var
     if let Ok(p) = std::env::var("VENV_PYTHON") {
         if !p.is_empty() && PathBuf::from(&p).exists() {
             return p;
         }
     }
 
-    // Dev mode: repo root is known at compile time via CARGO_MANIFEST_DIR
     #[cfg(debug_assertions)]
     {
         let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
@@ -103,36 +133,30 @@ pub fn find_python(_app_dir: &PathBuf) -> String {
         }
     }
 
-    // Check .venv in app data dir (production)
     let venv = _app_dir.join(".venv").join("bin").join("python3");
     if venv.exists() {
         return venv.to_string_lossy().to_string();
     }
 
-    // Fallback to system python3
     "python3".to_string()
 }
 
-pub fn find_sidecar(resource_dir: &PathBuf) -> PathBuf {
-    // In bundled app: resources/sidecar.py
+pub fn find_sidecar_script(resource_dir: &PathBuf) -> PathBuf {
     let bundled = resource_dir.join("sidecar.py");
     if bundled.exists() {
         return bundled;
     }
 
-    // Dev mode: src-tauri is CWD, sidecar.py is one level up (repo root)
     let dev = PathBuf::from("../sidecar.py");
     if dev.exists() {
         return dev.canonicalize().unwrap_or(dev);
     }
 
-    // Also try relative to resource_dir
     let dev2 = resource_dir.join("../../sidecar.py");
     if dev2.exists() {
         return dev2.canonicalize().unwrap_or(dev2);
     }
 
-    // Fallback
     PathBuf::from("sidecar.py")
 }
 
@@ -150,7 +174,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("sidecar.py"), "# sidecar stub").unwrap();
 
-        let result = find_sidecar(&dir);
+        let result = find_sidecar_script(&dir);
         assert_eq!(result, dir.join("sidecar.py"));
 
         fs::remove_dir_all(&dir).ok();
@@ -165,7 +189,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
 
-        let result = find_sidecar(&dir);
+        let result = find_sidecar_script(&dir);
         // Should fall back to PathBuf("sidecar.py") since no bundled or dev file exists
         // (unless the dev mode path happens to exist on this machine, in which case
         // it would return that — we test the final fallback by ensuring no match)
@@ -225,6 +249,50 @@ mod tests {
             "Expected either an existing venv python or 'python3' fallback, got: {}",
             result
         );
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_find_sidecar_command_bundled_binary() {
+        // Simulate Contents/Resources/ as resource_dir, with sibling Contents/MacOS/
+        let dir = std::env::temp_dir().join(format!(
+            "vid2scribe_cmd_test_{}",
+            uuid::Uuid::new_v4()
+        ));
+        let resources_dir = dir.join("Contents").join("Resources");
+        let macos_dir = dir.join("Contents").join("MacOS");
+        fs::create_dir_all(&resources_dir).unwrap();
+        fs::create_dir_all(&macos_dir).unwrap();
+        fs::write(macos_dir.join("sidecar"), "#!/bin/sh\n").unwrap();
+
+        let app_dir = dir.join("app_data");
+        fs::create_dir_all(&app_dir).unwrap();
+
+        let (bin, args) = find_sidecar_command(&resources_dir, &app_dir);
+        assert!(bin.contains("sidecar"));
+        assert!(args.is_empty());
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_find_sidecar_command_falls_back_to_python() {
+        std::env::remove_var("VENV_PYTHON");
+        let dir = std::env::temp_dir().join(format!(
+            "vid2scribe_cmd_fallback_{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("sidecar.py"), "# stub").unwrap();
+
+        let app_dir = dir.join("app_data");
+        fs::create_dir_all(&app_dir).unwrap();
+
+        let (bin, args) = find_sidecar_command(&dir, &app_dir);
+        assert!(!args.is_empty());
+        assert!(args[0].contains("sidecar.py"));
+        assert!(bin.contains("python") || bin == "python3");
 
         fs::remove_dir_all(&dir).ok();
     }

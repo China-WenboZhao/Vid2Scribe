@@ -661,7 +661,7 @@ pub fn export_bulk(job_ids: Vec<String>, target_dir: String, state: State<AppSta
 pub fn check_models_ready(state: State<AppState>) -> Result<serde_json::Value, String> {
     let models_dir = state.jobs_dir.parent().unwrap().join("models");
     let onnx_ready = models_dir.join("slide_classifier.onnx").exists();
-    let whisper_ready = models_dir.join("whisper-base-mlx").join("weights.npz").exists();
+    let whisper_ready = models_dir.join("ggml-base.bin").exists();
     Ok(json!({
         "ready": onnx_ready && whisper_ready,
         "onnx": onnx_ready,
@@ -676,7 +676,7 @@ pub async fn download_models(state: State<'_, AppState>, app: AppHandle) -> Resu
     fs::create_dir_all(&models_dir).map_err(|e| e.to_string())?;
 
     let onnx_path = models_dir.join("slide_classifier.onnx");
-    let whisper_dir = models_dir.join("whisper-base-mlx");
+    let whisper_path = models_dir.join("ggml-base.bin");
 
     // Download ONNX model if missing
     if !onnx_path.exists() {
@@ -692,25 +692,16 @@ pub async fn download_models(state: State<'_, AppState>, app: AppHandle) -> Resu
         let _ = app.emit("model-download-progress", json!({"model": "onnx", "status": "done", "pct": 100}));
     }
 
-    // Download whisper model if missing
-    if !whisper_dir.join("weights.npz").exists() {
+    // Download whisper GGML model if missing (~141MB)
+    if !whisper_path.exists() {
         let _ = app.emit("model-download-progress", json!({"model": "whisper", "status": "downloading", "pct": 0}));
-        fs::create_dir_all(&whisper_dir).map_err(|e| e.to_string())?;
-
-        // Download from HuggingFace using Python (handles the multi-file repo)
-        let app_data_for_python = state.jobs_dir.parent().unwrap().to_path_buf();
-        let python = crate::sidecar::find_python(&app_data_for_python);
-        let script = format!(
-            "from huggingface_hub import snapshot_download; snapshot_download('mlx-community/whisper-base-mlx', local_dir='{}')",
-            whisper_dir.to_string_lossy().replace('\'', "\\'")
-        );
-        let output = std::process::Command::new(&python)
-            .args(["-c", &script])
+        let whisper_url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin";
+        let output = std::process::Command::new("curl")
+            .args(["-sSLf", whisper_url, "-o", &whisper_path.to_string_lossy()])
             .output()
             .map_err(|e| format!("Failed to download whisper model: {}", e))?;
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Failed to download whisper model: {}", stderr.lines().last().unwrap_or("unknown error")));
+            return Err("Failed to download whisper model".to_string());
         }
         let _ = app.emit("model-download-progress", json!({"model": "whisper", "status": "done", "pct": 100}));
     }
@@ -742,12 +733,19 @@ pub async fn write_settings(
     // Respawn sidecar with updated environment so API key / backend changes take effect
     let resource_dir = &state.resource_dir;
     let app_data = state.jobs_dir.parent().unwrap().to_path_buf();
-    let python_bin = crate::sidecar::find_python(&app_data);
-    let sidecar_path = crate::sidecar::find_sidecar(resource_dir);
+    let (sidecar_bin, sidecar_args) = crate::sidecar::find_sidecar_command(resource_dir, &app_data);
     let models_dir = app_data.join("models");
 
+    let macos_dir = resource_dir.parent().unwrap_or(resource_dir).join("MacOS");
+    let sys_path = std::env::var("PATH").unwrap_or_default();
+    let path_env = if macos_dir.exists() {
+        format!("{}:{}", macos_dir.to_string_lossy(), sys_path)
+    } else {
+        sys_path
+    };
+
     let mut env_vars = vec![
-        ("VENV_PYTHON".to_string(), python_bin.clone()),
+        ("PATH".to_string(), path_env),
         ("MODELS_DIR".to_string(), models_dir.to_string_lossy().to_string()),
         ("PREFERRED_AI_BACKEND".to_string(), settings_val.preferred_ai_backend.clone()),
         ("YT_DLP_COOKIES_BROWSER".to_string(), settings_val.browser_for_cookies.clone()),
@@ -766,7 +764,7 @@ pub async fn write_settings(
     // We replace the sidecar in the existing Arc<Mutex<Option<Sidecar>>>
     let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
 
-    let new_sidecar = Sidecar::spawn(&python_bin, &sidecar_path, env_vars, event_tx).await;
+    let new_sidecar = Sidecar::spawn(&sidecar_bin, &sidecar_args, env_vars, event_tx).await;
     {
         let mut guard = state.sidecar.lock().await;
         *guard = Some(new_sidecar);

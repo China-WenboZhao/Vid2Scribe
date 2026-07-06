@@ -15,7 +15,7 @@ def _fetch_title(url: str, video_path: Optional[Path] = None, browser: Optional[
     if browser:
         os.environ["YT_DLP_COOKIES_BROWSER"] = browser
     try:
-        cmd = [_find_yt_dlp(), "--print", "title", "--no-download", "--no-playlist"]
+        cmd = _find_yt_dlp() + ["--print", "title", "--no-download", "--no-playlist"]
         cmd += _yt_dlp_browser_flags()
         cmd.append(url)
         result = subprocess.run(

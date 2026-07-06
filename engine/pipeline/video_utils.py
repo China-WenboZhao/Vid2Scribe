@@ -98,21 +98,26 @@ def _yt_dlp_browser_flags() -> list[str]:
     if browser:
         flags += ["--cookies-from-browser", browser]
         flags += ["--impersonate", browser]
-    js = shutil.which("node") or shutil.which("deno")
+    js = shutil.which("qjs") or shutil.which("deno") or shutil.which("node")
     if js:
-        runtime = "deno" if js.endswith("deno") else "node"
+        name = Path(js).stem
+        runtime = {"qjs": "quickjs"}.get(name, name)
         flags += ["--js-runtimes", f"{runtime}:{js}"]
+        flags += ["--remote-components", "ejs:github"]
     return flags
 
 
-def _find_yt_dlp() -> str:
-    """Find yt-dlp binary: venv sibling first, then PATH."""
+def _find_yt_dlp() -> list[str]:
+    """Return command list to invoke yt-dlp."""
+    # Frozen (PyInstaller): yt_dlp is bundled; invoke via sidecar --yt-dlp
+    if getattr(sys, 'frozen', False):
+        return [sys.executable, "--yt-dlp"]
     sibling = Path(sys.executable).parent / "yt-dlp"
     if sibling.exists():
-        return str(sibling)
+        return [str(sibling)]
     found = shutil.which("yt-dlp")
     if found:
-        return found
+        return [found]
     raise RuntimeError(
         "yt-dlp not found. Install it with: pip install yt-dlp  "
         "or brew install yt-dlp"
@@ -139,15 +144,19 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
     """
     import time
 
-    yt_dlp_bin = _find_yt_dlp()
+    yt_dlp_cmd = _find_yt_dlp()
     out_template = str(out_dir / "video.%(ext)s")
-    cmd = [
-        yt_dlp_bin,
+    format_spec = (
+        "bestvideo[height<=720][ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]"
+        "/bestvideo[height<=720]+bestaudio"
+        "/best[height<=720]"
+        "/best"
+    )
+    cmd = yt_dlp_cmd + [
         "--no-playlist",
-        "-f", "bestvideo[height<=720][ext=mp4][vcodec^=avc1]+bestaudio/best[height<=720][ext=mp4]/best[height<=720]",
+        "-f", format_spec,
         "--merge-output-format", "mp4",
         "-o", out_template,
-        "--remote-components", "ejs:github",
     ]
     # Resume from partial download if a .part file exists.
     if list(out_dir.glob("video.*.part")) or list(out_dir.glob("video.part")):

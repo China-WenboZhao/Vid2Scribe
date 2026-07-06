@@ -266,4 +266,19 @@ def main(stdin: IO[str] = sys.stdin) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "--yt-dlp":
+        sys.argv = ["yt-dlp"] + sys.argv[2:]
+        import yt_dlp
+        yt_dlp.main()
+    elif len(sys.argv) > 1 and sys.argv[1] == "--check":
+        import shutil, os
+        print(f"PATH: {os.environ.get('PATH', 'NOT SET')}")
+        print(f"MODELS_DIR: {os.environ.get('MODELS_DIR', 'NOT SET')}")
+        for binary in ["whisper-cli", "ffmpeg", "qjs"]:
+            found = shutil.which(binary)
+            print(f"{binary}: {found or 'NOT FOUND'}")
+        models_dir = os.environ.get("MODELS_DIR", "")
+        ggml = os.path.join(models_dir, "ggml-base.bin") if models_dir else ""
+        print(f"ggml-base.bin: {'EXISTS' if os.path.isfile(ggml) else 'MISSING'} ({ggml})")
+    else:
+        main()

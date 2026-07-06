@@ -1,93 +1,56 @@
 # Vid2Scribe
 
-Turn lecture videos into structured notes. Electron + React frontend, Python pipeline backend.
+Turn video lectures into structured, readable notes. Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes speech, and generates formatted notes with AI.
 
-## Requirements
+## Features
 
-- **Node.js 22+** — use [nvm](https://github.com/nvm-sh/nvm): `nvm install 22 && nvm use 22`
-- **Python 3.12** — use [pyenv](https://github.com/pyenv/pyenv): `pyenv install 3.12 && pyenv local 3.12`
-- **ffmpeg** — required for frame extraction and video processing
+- Download from YouTube, Bilibili, and other platforms (via yt-dlp)
+- Intelligent slide extraction using CNN classification + perceptual hashing
+- OCR via Apple Vision (macOS) with tesseract fallback
+- Speech-to-text via subtitle tracks or local Whisper (Apple Silicon)
+- AI-powered notes generation (Claude, OpenAI, OpenRouter)
+- Review and edit extracted slides before generating notes
+- Export as Markdown
 
-## Setup
+## Install
 
-### 1. Install system dependencies
+Download the latest `.dmg` from [Releases](../../releases), open it, and drag Vid2Scribe to Applications.
 
-**macOS**
-```bash
-brew install ffmpeg tesseract
-```
+### System Requirements
 
-**Linux**
-```bash
-sudo apt install ffmpeg tesseract-ocr
-```
+- macOS 11+ (Apple Silicon or Intel)
 
-**Windows**
-- ffmpeg: `winget install ffmpeg`
-- tesseract: https://github.com/UB-Mannheim/tesseract/wiki
+Everything else (Python runtime, ffmpeg, ML libraries) is bundled inside the app — no additional installation needed.
 
-> tesseract is the OCR fallback. On macOS, Apple Vision is used by default so tesseract is optional.
+### First Launch (macOS Gatekeeper)
 
-### 2. Install Node dependencies
+Since the app is not notarized with Apple, macOS will block it on first open. To allow it:
 
-```bash
-nvm use          # picks up .nvmrc → Node 22
-npm install      # also compiles better-sqlite3 for Electron automatically
-```
+1. Right-click (or Control-click) the app → **Open** → click **Open** in the dialog
+2. Or run in Terminal: `xattr -cr /Applications/Vid2Scribe.app`
 
-### 3. Set up Python environment
+This is only needed once.
 
-```bash
-python3 -m venv .venv
+## Usage
 
-# macOS / Linux
-source .venv/bin/activate
+1. Click **+** or paste a video URL
+2. Wait for download → slide extraction → transcription
+3. Review extracted slides (remove duplicates, reorder)
+4. Generate notes with your preferred AI backend
+5. Edit and export
 
-# Windows
-.venv\Scripts\activate
+## Configuration
 
-pip install -r requirements.txt
-```
-
-On macOS, `requirements.txt` includes `ocrmac` (Apple Vision wrapper). On Windows, uncomment `winocr` in `requirements.txt` before installing.
-
-> **Important:** name the venv exactly `.venv` in the repo root. The app looks for `.venv/bin/python3` at startup to locate the Python interpreter — a differently named venv will be silently ignored and the system Python will be used instead.
-
-> The ResNet-34 slide classifier model (~88 MB) is downloaded automatically from HuggingFace on the first job run.
-
-### 4. Run
-
-```bash
-npm run dev
-```
-
-## Build
-
-```bash
-# macOS
-npm run build:mac
-
-# Windows
-npm run build:win
-
-# Linux
-npm run build:linux
-```
-
-> **Note:** The built app does not bundle Python. It expects Python 3.12 with
-> all dependencies installed on the host machine (steps 1–3 above). The app
-> locates the interpreter via the `.venv` in the repo root, the `VENV_PYTHON`
-> env var, or `python3` on PATH — in that order. A user who receives only the
-> `.dmg` / installer without completing the Python setup will get an error on
-> the first job run.
+Open Settings to configure:
+- **AI Backend:** Claude (via CLI), Anthropic API, OpenAI, or OpenRouter
+- **API Keys:** For your chosen backend
+- **Concurrency:** Parallel downloads, extraction workers
+- **Model:** Which LLM to use for notes generation
 
 ## Development
 
-```bash
-npm test          # run all tests
-npm run typecheck # TypeScript type checking
-```
+See [DEVELOPMENT.md](DEVELOPMENT.md) for build instructions, testing, and contribution workflow.
 
-## Recommended IDE
+## License
 
-[VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
+MIT

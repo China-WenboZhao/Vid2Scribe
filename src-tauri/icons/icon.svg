@@ -1,18 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#f5f0e8"/>
       <stop offset="100%" stop-color="#e8dfd3"/>
     </linearGradient>
   </defs>
-  <!-- Rounded square background - warm cream -->
-  <rect x="32" y="32" width="448" height="448" rx="90" fill="url(#bg)"/>
-  <!-- Subtle inner shadow/border -->
-  <rect x="32" y="32" width="448" height="448" rx="90" fill="none" stroke="#d4c9b8" stroke-width="2"/>
+  <!-- Full-bleed background — macOS applies its own squircle mask -->
+  <rect width="1024" height="1024" fill="url(#bg)"/>
   <!-- Play triangle - muted brown/tan -->
-  <polygon points="165,150 165,310 310,230" fill="#b8a88a"/>
+  <polygon points="310,280 310,600 600,440" fill="#b8a88a"/>
   <!-- Wavy scribe line -->
-  <path d="M160 370 Q200 345 240 370 Q280 395 320 370" fill="none" stroke="#b8a88a" stroke-width="12" stroke-linecap="round"/>
+  <path d="M300 700 Q380 650 460 700 Q540 750 620 700" fill="none" stroke="#b8a88a" stroke-width="24" stroke-linecap="round"/>
   <!-- Straight underline -->
-  <rect x="160" y="400" width="200" height="8" rx="4" fill="#b8a88a" opacity="0.6"/>
+  <rect x="300" y="770" width="400" height="16" rx="8" fill="#b8a88a" opacity="0.6"/>
 </svg>

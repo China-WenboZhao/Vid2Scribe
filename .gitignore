@@ -25,4 +25,7 @@ __pycache__/
 tsconfig.*.tsbuildinfo
 engine/slide_classifier/_cache/
 src-tauri/target/
+src-tauri/binaries/
+build-sidecar/
+dist-sidecar/
 coverage/
