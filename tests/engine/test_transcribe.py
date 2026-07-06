@@ -219,7 +219,7 @@ class TestRunTranscribe:
         )
         assert result is not None
         data = json.loads(result.read_text())
-        assert data["source"] == "mlx-whisper"
+        assert data["source"] == "whisper"
         assert data["language"] == "en"
         assert len(data["segments"]) == 1
         assert data["segments"][0]["text"] == "Whisper segment"
@@ -487,7 +487,7 @@ class TestRunTranscribeYtDlpFlow:
 
         assert result is not None
         data = json.loads(result.read_text())
-        assert data["source"] == "mlx-whisper"
+        assert data["source"] == "whisper"
         assert data["segments"][0]["text"] == "Local file segment"
 
     @patch("engine.pipeline.transcribe._extract_audio")

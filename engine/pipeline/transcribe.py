@@ -242,7 +242,7 @@ def _run_whisper_cli(
             capture_output=True, text=True, timeout=600,
         )
         srt_file = Path(f"{out_prefix}.srt")
-        if result.returncode != 0 or not srt_file.exists():
+        if result.returncode != 0 or not srt_file.exists() or srt_file.stat().st_size == 0:
             return None
         content = srt_file.read_text(encoding="utf-8", errors="replace")
     segments = _parse_srt(content)

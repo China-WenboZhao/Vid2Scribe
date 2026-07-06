@@ -91,8 +91,11 @@ def extract_frame(video: Path, t: float, out: Path) -> None:
 
 # ---------- yt-dlp download ---------- #
 
-def _yt_dlp_browser_flags() -> list[str]:
-    """Return yt-dlp flags for cookies, impersonation, and JS runtime."""
+def _yt_dlp_browser_flags(*, download: bool = False) -> list[str]:
+    """Return yt-dlp flags for cookies, impersonation, and JS runtime.
+
+    Set download=True for actual video downloads to enable EJS component fetching.
+    """
     flags: list[str] = []
     browser = os.environ.get("YT_DLP_COOKIES_BROWSER", "")
     if browser:
@@ -103,7 +106,8 @@ def _yt_dlp_browser_flags() -> list[str]:
         name = Path(js).stem
         runtime = {"qjs": "quickjs"}.get(name, name)
         flags += ["--js-runtimes", f"{runtime}:{js}"]
-        flags += ["--remote-components", "ejs:github"]
+        if download:
+            flags += ["--remote-components", "ejs:github"]
     return flags
 
 
@@ -161,7 +165,7 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
     # Resume from partial download if a .part file exists.
     if list(out_dir.glob("video.*.part")) or list(out_dir.glob("video.part")):
         cmd.append("-c")
-    cmd += _yt_dlp_browser_flags()
+    cmd += _yt_dlp_browser_flags(download=True)
     cmd.append(url)
 
     import threading

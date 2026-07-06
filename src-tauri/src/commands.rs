@@ -683,7 +683,7 @@ pub async fn download_models(state: State<'_, AppState>, app: AppHandle) -> Resu
         let _ = app.emit("model-download-progress", json!({"model": "onnx", "status": "downloading", "pct": 0}));
         let onnx_url = "https://huggingface.co/China-WenboZhao/vid2scribe-models/resolve/main/slide_classifier.onnx";
         let output = std::process::Command::new("curl")
-            .args(["-sSLf", onnx_url, "-o", &onnx_path.to_string_lossy()])
+            .args(["-sSLf", "--connect-timeout", "30", "--max-time", "300", onnx_url, "-o", &onnx_path.to_string_lossy()])
             .output()
             .map_err(|e| format!("Failed to download ONNX model: {}", e))?;
         if !output.status.success() {
@@ -697,7 +697,7 @@ pub async fn download_models(state: State<'_, AppState>, app: AppHandle) -> Resu
         let _ = app.emit("model-download-progress", json!({"model": "whisper", "status": "downloading", "pct": 0}));
         let whisper_url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin";
         let output = std::process::Command::new("curl")
-            .args(["-sSLf", whisper_url, "-o", &whisper_path.to_string_lossy()])
+            .args(["-sSLf", "--connect-timeout", "30", "--max-time", "600", whisper_url, "-o", &whisper_path.to_string_lossy()])
             .output()
             .map_err(|e| format!("Failed to download whisper model: {}", e))?;
         if !output.status.success() {
