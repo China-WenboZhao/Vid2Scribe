@@ -2,13 +2,12 @@
 # Requires Python 3.12  (see .python-version)
 # Install with: pip install -r requirements.txt
 #
-# System dependencies (install separately):
-#   macOS:   brew install ffmpeg tesseract
-#   Linux:   sudo apt install ffmpeg tesseract-ocr
-#   Windows: winget install ffmpeg  (tesseract via https://github.com/UB-Mannheim/tesseract/wiki)
-#
-# ffmpeg is required (frame sampling, keyframe extraction, frame capture).
-# tesseract is the OCR fallback; on macOS, Apple Vision is used by default.
+# System dependencies:
+#   ffmpeg/ffprobe: bundled as static binaries in src-tauri/binaries/ (no install needed)
+#   tesseract: OCR fallback (optional on macOS — Apple Vision is used by default)
+#     macOS: brew install tesseract
+#     Linux: sudo apt install tesseract-ocr
+#     Windows: https://github.com/UB-Mannheim/tesseract/wiki
 
 # Frame classification (ResNet-34 slide classifier, ONNX Runtime)
 onnxruntime>=1.17

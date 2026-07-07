@@ -7,8 +7,10 @@
 | Node.js | 22+ | `nvm install 22` |
 | Python | 3.12 | `pyenv install 3.12` |
 | Rust | stable | [rustup.rs](https://rustup.rs) |
-| ffmpeg | any | `brew install ffmpeg` |
 | tesseract | any (optional on macOS) | `brew install tesseract` |
+
+> **Note:** ffmpeg/ffprobe are bundled as static binaries in `src-tauri/binaries/`.
+> Run `./scripts/bundle-sidecar.sh` to download them (one-time). No Homebrew ffmpeg needed.
 
 ## Setup
 
@@ -88,8 +90,8 @@ Output:
 | Component | How | Where in .app |
 |-----------|-----|---------------|
 | Sidecar (Python engine) | PyInstaller `--onefile` | `Contents/MacOS/sidecar` |
-| ffmpeg | Copied from system | `Contents/MacOS/ffmpeg` |
-| ffprobe | Copied from system | `Contents/MacOS/ffprobe` |
+| ffmpeg | Static x86_64 from evermeet.cx | `Contents/MacOS/ffmpeg` |
+| ffprobe | Static x86_64 from evermeet.cx | `Contents/MacOS/ffprobe` |
 | whisper-cli | Built from source (static) | `Contents/MacOS/whisper-cli` |
 | qjs (QuickJS) | Copied from system | `Contents/MacOS/qjs` |
 | Python source (fallback) | Tauri resources | `Contents/Resources/sidecar.py`, `engine/` |
@@ -149,14 +151,14 @@ Place background image at `src-tauri/dmg-background.png` (recommended 660x400 @2
 ```
 Rust → spawns python3 .venv/bin/python3
      → with arg: sidecar.py (from repo root)
-     → PATH includes system ffmpeg
+     → PATH includes src-tauri/binaries/ (static ffmpeg)
 ```
 
 ### Production (bundled .app)
 ```
 Rust → spawns sidecar-aarch64-apple-darwin (PyInstaller binary)
      → no args needed (binary IS the sidecar)
-     → PATH prepended with Contents/MacOS/ (bundled ffmpeg)
+     → PATH prepended with Contents/MacOS/ (same static ffmpeg)
 ```
 
 The detection logic in `src-tauri/src/sidecar.rs::find_sidecar_command()`:
@@ -191,7 +193,7 @@ engine/                # Python ML pipeline
   slide_classifier/    # ONNX ResNet-34 inference
 sidecar.py             # IPC bridge (stdin/stdout JSON protocol)
 scripts/
-  bundle-sidecar.sh   # PyInstaller build + ffmpeg copy
+  bundle-sidecar.sh   # PyInstaller build + static ffmpeg download
 tests/
   renderer/            # Frontend tests (Vitest)
   engine/              # Python tests (pytest)
@@ -201,7 +203,7 @@ tests/
 
 **`coverage/` directory breaks Python imports:** Never leave a `coverage/` dir in the project root — it shadows Python's `coverage` module and breaks numba/mlx_whisper.
 
-**Rust build fails with "resource path doesn't exist":** The stub binaries in `src-tauri/binaries/` are missing. Run: `mkdir -p src-tauri/binaries && touch src-tauri/binaries/sidecar-aarch64-apple-darwin src-tauri/binaries/ffmpeg-aarch64-apple-darwin src-tauri/binaries/ffprobe-aarch64-apple-darwin && chmod +x src-tauri/binaries/*`
+**Rust build fails with "resource path doesn't exist":** The binaries in `src-tauri/binaries/` are missing. Run `./scripts/bundle-sidecar.sh` to download static ffmpeg/ffprobe and build the sidecar.
 
 **Rust build fails with missing frameworks:** Ensure Xcode command line tools are installed: `xcode-select --install`
 
@@ -209,6 +211,6 @@ tests/
 
 **Sidecar crashes immediately in production:** Check that PyInstaller included all hidden imports. Run the sidecar binary standalone to see the traceback: `./src-tauri/target/release/bundle/macos/Vid2Scribe.app/Contents/MacOS/sidecar-aarch64-apple-darwin`
 
-**ffmpeg not found in production:** The bundled ffmpeg binary must match the target architecture. Verify with: `file src-tauri/binaries/ffmpeg-aarch64-apple-darwin`
+**ffmpeg not found in production:** The static ffmpeg binary (x86_64, runs on all Macs via Rosetta) should be in `src-tauri/binaries/`. Re-run `./scripts/bundle-sidecar.sh` to download it.
 
 **yt-dlp pollutes stdout:** Expected — the sidecar reader skips non-JSON lines.

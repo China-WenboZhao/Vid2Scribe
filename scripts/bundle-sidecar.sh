@@ -28,25 +28,30 @@ bundle_tools() {
 
     mkdir -p "$BINARIES_DIR"
 
-    # ffmpeg + ffprobe
-    local ffmpeg_path ffprobe_path
-    ffmpeg_path=$(which ffmpeg 2>/dev/null || true)
-    ffprobe_path=$(which ffprobe 2>/dev/null || true)
+    # ffmpeg + ffprobe (static x86_64 builds from evermeet.cx — runs on both
+    # Intel and Apple Silicon via Rosetta 2, zero external dependencies)
+    local ffmpeg_cache="/tmp/ffmpeg-static-cache"
+    mkdir -p "$ffmpeg_cache"
 
-    if [ -z "$ffmpeg_path" ]; then
-        echo "ERROR: ffmpeg not found on PATH. Install with: brew install ffmpeg" >&2
-        exit 1
+    if [ ! -f "$ffmpeg_cache/ffmpeg" ]; then
+        echo "    Downloading static ffmpeg from evermeet.cx..."
+        curl -L "https://evermeet.cx/ffmpeg/get/zip" -o "$ffmpeg_cache/ffmpeg.zip"
+        unzip -o "$ffmpeg_cache/ffmpeg.zip" -d "$ffmpeg_cache" > /dev/null
+        rm -f "$ffmpeg_cache/ffmpeg.zip"
     fi
-
-    cp "$ffmpeg_path" "$BINARIES_DIR/ffmpeg-${triple}"
+    cp "$ffmpeg_cache/ffmpeg" "$BINARIES_DIR/ffmpeg-${triple}"
     chmod +x "$BINARIES_DIR/ffmpeg-${triple}"
-    echo "    Copied: $ffmpeg_path -> $BINARIES_DIR/ffmpeg-${triple}"
+    echo "    Static:  ffmpeg-${triple} ($(du -h "$BINARIES_DIR/ffmpeg-${triple}" | cut -f1))"
 
-    if [ -n "$ffprobe_path" ]; then
-        cp "$ffprobe_path" "$BINARIES_DIR/ffprobe-${triple}"
-        chmod +x "$BINARIES_DIR/ffprobe-${triple}"
-        echo "    Copied: $ffprobe_path -> $BINARIES_DIR/ffprobe-${triple}"
+    if [ ! -f "$ffmpeg_cache/ffprobe" ]; then
+        echo "    Downloading static ffprobe from evermeet.cx..."
+        curl -L "https://evermeet.cx/ffmpeg/get/ffprobe/zip" -o "$ffmpeg_cache/ffprobe.zip"
+        unzip -o "$ffmpeg_cache/ffprobe.zip" -d "$ffmpeg_cache" > /dev/null
+        rm -f "$ffmpeg_cache/ffprobe.zip"
     fi
+    cp "$ffmpeg_cache/ffprobe" "$BINARIES_DIR/ffprobe-${triple}"
+    chmod +x "$BINARIES_DIR/ffprobe-${triple}"
+    echo "    Static:  ffprobe-${triple} ($(du -h "$BINARIES_DIR/ffprobe-${triple}" | cut -f1))"
 
     # whisper-cli (speech-to-text, statically linked with Metal)
     local whisper_static="/tmp/whisper.cpp/build/bin/whisper-cli"

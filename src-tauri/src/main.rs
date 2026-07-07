@@ -95,15 +95,24 @@ fn main() {
             let models_dir = app_data.join("models");
             let loaded_settings = settings::load_settings(&settings_path_clone);
 
-            // Prepend MacOS dir to PATH so sidecar can find bundled ffmpeg/ffprobe.
-            // GUI apps inherit a minimal PATH (/usr/bin:/bin:/usr/sbin:/sbin) that
-            // excludes Homebrew, so append common locations for dev-mode tools.
+            // Build PATH for the sidecar process. Priority order:
+            // 1. Contents/MacOS (bundled static binaries in production)
+            // 2. src-tauri/binaries (same static binaries in dev mode)
+            // 3. System PATH
+            // 4. Homebrew/usr-local (fallback for tools not yet bundled)
             let macos_dir = resource_dir.parent().unwrap_or(&resource_dir).join("MacOS");
             let sys_path = std::env::var("PATH").unwrap_or_default();
             let path_env = {
                 let mut parts = Vec::new();
                 if macos_dir.exists() {
                     parts.push(macos_dir.to_string_lossy().to_string());
+                }
+                #[cfg(debug_assertions)]
+                {
+                    let binaries_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
+                    if binaries_dir.is_dir() {
+                        parts.push(binaries_dir.to_string_lossy().to_string());
+                    }
                 }
                 parts.push(sys_path);
                 for extra in ["/opt/homebrew/bin", "/usr/local/bin"] {
