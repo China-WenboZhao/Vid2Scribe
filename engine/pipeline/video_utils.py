@@ -100,7 +100,7 @@ def _yt_dlp_browser_flags(*, download: bool = False) -> list[str]:
     browser = os.environ.get("YT_DLP_COOKIES_BROWSER", "")
     if browser:
         flags += ["--cookies-from-browser", browser]
-        flags += ["--impersonate", browser]
+    flags += ["--impersonate", "chrome"]
     js = shutil.which("qjs") or shutil.which("deno") or shutil.which("node")
     if js:
         name = Path(js).stem
@@ -147,6 +147,7 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
     and terminates yt-dlp if it is set. Returns the path to the file.
     """
     import time
+    import threading
 
     yt_dlp_cmd = _find_yt_dlp()
     out_template = str(out_dir / "video.%(ext)s")
@@ -162,15 +163,15 @@ def download_video(url: str, out_dir: Path, *, stop=None) -> Path:
         "--merge-output-format", "mp4",
         "-o", out_template,
     ]
-    # Resume from partial download if a .part file exists.
     if list(out_dir.glob("video.*.part")) or list(out_dir.glob("video.part")):
         cmd.append("-c")
+    is_youtube = "youtube.com" in url or "youtu.be" in url
+    if is_youtube:
+        cmd += ["--extractor-args", "youtube:player-client=web_embedded,default"]
     cmd += _yt_dlp_browser_flags(download=True)
     cmd.append(url)
 
-    import threading
     stderr_lines: list[str] = []
-
     proc = subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True)
 
     def _drain_stderr():

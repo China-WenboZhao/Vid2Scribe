@@ -7,10 +7,10 @@
   </defs>
   <!-- Full-bleed background — macOS applies its own squircle mask -->
   <rect width="1024" height="1024" fill="url(#bg)"/>
-  <!-- Play triangle - muted brown/tan -->
-  <polygon points="310,280 310,600 600,440" fill="#b8a88a"/>
-  <!-- Wavy scribe line -->
-  <path d="M300 700 Q380 650 460 700 Q540 750 620 700" fill="none" stroke="#b8a88a" stroke-width="24" stroke-linecap="round"/>
-  <!-- Straight underline -->
-  <rect x="300" y="770" width="400" height="16" rx="8" fill="#b8a88a" opacity="0.6"/>
+  <!-- Play triangle -->
+  <polygon points="300,300 300,620 560,460" fill="#b8a88a"/>
+  <!-- Scribe "S" flourish to the right of play button -->
+  <path d="M600 340 Q650 340 650 380 Q650 420 600 420 Q550 420 550 460 Q550 500 600 500" fill="none" stroke="#b8a88a" stroke-width="28" stroke-linecap="round"/>
+  <!-- Underline beneath play triangle -->
+  <rect x="300" y="680" width="340" height="20" rx="10" fill="#b8a88a" opacity="0.7"/>
 </svg>
