@@ -28,26 +28,42 @@ bundle_tools() {
 
     mkdir -p "$BINARIES_DIR"
 
-    # ffmpeg + ffprobe (static x86_64 builds from evermeet.cx — runs on both
-    # Intel and Apple Silicon via Rosetta 2, zero external dependencies)
-    local ffmpeg_cache="/tmp/ffmpeg-static-cache"
+    # ffmpeg + ffprobe (static builds, zero external dependencies)
+    # ARM64 from osxexperts.net, x86_64 from evermeet.cx
+    local ffmpeg_cache="/tmp/ffmpeg-static-cache/${triple}"
     mkdir -p "$ffmpeg_cache"
 
     if [ ! -f "$ffmpeg_cache/ffmpeg" ]; then
-        echo "    Downloading static ffmpeg from evermeet.cx..."
-        curl -L "https://evermeet.cx/ffmpeg/get/zip" -o "$ffmpeg_cache/ffmpeg.zip"
+        case "$triple" in
+            aarch64-apple-darwin)
+                echo "    Downloading static ffmpeg (arm64) from osxexperts.net..."
+                curl -sL "https://www.osxexperts.net/ffmpeg81arm.zip" -o "$ffmpeg_cache/ffmpeg.zip"
+                ;;
+            x86_64-apple-darwin)
+                echo "    Downloading static ffmpeg (x86_64) from evermeet.cx..."
+                curl -sL "https://evermeet.cx/ffmpeg/get/zip" -o "$ffmpeg_cache/ffmpeg.zip"
+                ;;
+        esac
         unzip -o "$ffmpeg_cache/ffmpeg.zip" -d "$ffmpeg_cache" > /dev/null
-        rm -f "$ffmpeg_cache/ffmpeg.zip"
+        rm -f "$ffmpeg_cache/ffmpeg.zip" "$ffmpeg_cache/__MACOSX" -rf
     fi
     cp "$ffmpeg_cache/ffmpeg" "$BINARIES_DIR/ffmpeg-${triple}"
     chmod +x "$BINARIES_DIR/ffmpeg-${triple}"
     echo "    Static:  ffmpeg-${triple} ($(du -h "$BINARIES_DIR/ffmpeg-${triple}" | cut -f1))"
 
     if [ ! -f "$ffmpeg_cache/ffprobe" ]; then
-        echo "    Downloading static ffprobe from evermeet.cx..."
-        curl -L "https://evermeet.cx/ffmpeg/get/ffprobe/zip" -o "$ffmpeg_cache/ffprobe.zip"
+        case "$triple" in
+            aarch64-apple-darwin)
+                echo "    Downloading static ffprobe (arm64) from osxexperts.net..."
+                curl -sL "https://www.osxexperts.net/ffprobe81arm.zip" -o "$ffmpeg_cache/ffprobe.zip"
+                ;;
+            x86_64-apple-darwin)
+                echo "    Downloading static ffprobe (x86_64) from evermeet.cx..."
+                curl -sL "https://evermeet.cx/ffmpeg/get/ffprobe/zip" -o "$ffmpeg_cache/ffprobe.zip"
+                ;;
+        esac
         unzip -o "$ffmpeg_cache/ffprobe.zip" -d "$ffmpeg_cache" > /dev/null
-        rm -f "$ffmpeg_cache/ffprobe.zip"
+        rm -f "$ffmpeg_cache/ffprobe.zip" "$ffmpeg_cache/__MACOSX" -rf
     fi
     cp "$ffmpeg_cache/ffprobe" "$BINARIES_DIR/ffprobe-${triple}"
     chmod +x "$BINARIES_DIR/ffprobe-${triple}"

@@ -90,8 +90,8 @@ Output:
 | Component | How | Where in .app |
 |-----------|-----|---------------|
 | Sidecar (Python engine) | PyInstaller `--onefile` | `Contents/MacOS/sidecar` |
-| ffmpeg | Static x86_64 from evermeet.cx | `Contents/MacOS/ffmpeg` |
-| ffprobe | Static x86_64 from evermeet.cx | `Contents/MacOS/ffprobe` |
+| ffmpeg | Static (arm64: osxexperts.net, x86_64: evermeet.cx) | `Contents/MacOS/ffmpeg` |
+| ffprobe | Static (arm64: osxexperts.net, x86_64: evermeet.cx) | `Contents/MacOS/ffprobe` |
 | whisper-cli | Built from source (static) | `Contents/MacOS/whisper-cli` |
 | qjs (QuickJS) | Copied from system | `Contents/MacOS/qjs` |
 | Python source (fallback) | Tauri resources | `Contents/Resources/sidecar.py`, `engine/` |
