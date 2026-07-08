@@ -7,8 +7,7 @@ Backend selection order (auto mode):
 2. CODEX_CLI_PATH env var or 'codex' on PATH → codex-cli
 3. ANTHROPIC_API_KEY set → anthropic
 4. OPENAI_API_KEY set → openai
-5. OPENROUTER_API_KEY set → openrouter
-6. Raises RuntimeError if nothing found
+5. Raises RuntimeError if nothing found
 
 PREFERRED_AI_BACKEND env var overrides auto-detection.
 """
@@ -85,7 +84,7 @@ def find_backend() -> dict:
     """Detect the best available AI backend.
 
     Returns a dict with at minimum {"type": str}.
-    Type is one of: "claude-cli", "codex-cli", "anthropic", "openai", "openrouter".
+    Type is one of: "claude-cli", "codex-cli", "anthropic", "openai".
     """
     preferred = os.environ.get("PREFERRED_AI_BACKEND", "auto")
 
@@ -95,7 +94,7 @@ def find_backend() -> dict:
     if preferred == "codex-cli":
         return {"type": "codex-cli", "bin": find_codex()}
 
-    if preferred in ("anthropic", "openai", "openrouter"):
+    if preferred in ("anthropic", "openai"):
         return {"type": preferred}
 
     # Auto-detect: claude-cli first, then codex-cli, then API keys
@@ -114,9 +113,6 @@ def find_backend() -> dict:
 
     if os.environ.get("OPENAI_API_KEY"):
         return {"type": "openai"}
-
-    if os.environ.get("OPENROUTER_API_KEY"):
-        return {"type": "openrouter"}
 
     raise RuntimeError(
         "No AI backend available. Configure an AI backend in Settings."
@@ -477,12 +473,6 @@ def _generate_budget(
             BUDGET_SYSTEM_PROMPT + "\n\n" + user_prompt, [], work_dir, on_chunk,
             model="gpt-4o", stop=stop,
         )
-    elif btype == "openrouter":
-        return _run_with_chat_api(
-            BUDGET_SYSTEM_PROMPT + "\n\n" + user_prompt, [], work_dir, on_chunk,
-            model="openai/gpt-4o", base_url="https://openrouter.ai/api",
-            api_key_env="OPENROUTER_API_KEY", stop=stop,
-        )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")
 
@@ -534,12 +524,6 @@ def _generate_advanced(
         extraction = _run_with_chat_api(
             pass1_system + "\n\n" + pass1_user, keyframes, work_dir, lambda _: None,
             model="gpt-4o", stop=stop,
-        )
-    elif btype == "openrouter":
-        extraction = _run_with_chat_api(
-            pass1_system + "\n\n" + pass1_user, keyframes, work_dir, lambda _: None,
-            model="openai/gpt-4o", base_url="https://openrouter.ai/api",
-            api_key_env="OPENROUTER_API_KEY", stop=stop,
         )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")
@@ -597,12 +581,6 @@ def _generate_advanced(
         return _run_with_chat_api(
             pass2_system + "\n\n" + pass2_user, [], work_dir, on_chunk,
             model="gpt-4o", stop=stop,
-        )
-    elif btype == "openrouter":
-        return _run_with_chat_api(
-            pass2_system + "\n\n" + pass2_user, [], work_dir, on_chunk,
-            model="openai/gpt-4o", base_url="https://openrouter.ai/api",
-            api_key_env="OPENROUTER_API_KEY", stop=stop,
         )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")

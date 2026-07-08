@@ -135,9 +135,6 @@ fn main() {
             if let Some(key) = &loaded_settings.api_keys.openai {
                 env_vars.push(("OPENAI_API_KEY".to_string(), key.clone()));
             }
-            if let Some(key) = &loaded_settings.api_keys.openrouter {
-                env_vars.push(("OPENROUTER_API_KEY".to_string(), key.clone()));
-            }
 
             let sidecar_ref = sidecar_arc.clone();
             tauri::async_runtime::spawn(async move {

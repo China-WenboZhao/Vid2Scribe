@@ -491,28 +491,6 @@ class TestGenerateNotes:
         mock_chat.assert_called_once()
         call_kwargs = mock_chat.call_args[1]
         assert call_kwargs["model"] == "gpt-4o"
-
-    def test_generate_notes_routes_to_openrouter(self, tmp_path):
-        """generate_notes dispatches to _run_with_chat_api for openrouter backend."""
-        with patch(
-            "engine.notes_generator.find_backend",
-            return_value={"type": "openrouter"},
-        ):
-            with patch("engine.notes_generator._run_with_chat_api") as mock_chat:
-                mock_chat.return_value = str(tmp_path / "notes.md")
-                result = generate_notes(
-                    "Test Lecture",
-                    ["/slides/s1.png"],
-                    tmp_path,
-                    on_chunk=lambda _: None,
-                )
-
-        mock_chat.assert_called_once()
-        call_kwargs = mock_chat.call_args[1]
-        assert call_kwargs["model"] == "openai/gpt-4o"
-        assert call_kwargs["base_url"] == "https://openrouter.ai/api"
-        assert call_kwargs["api_key_env"] == "OPENROUTER_API_KEY"
-
     def test_generate_notes_routes_to_codex_cli(self, tmp_path):
         """generate_notes dispatches to _run_with_cli for codex-cli backend."""
         with patch(
@@ -624,24 +602,3 @@ class TestFindCodex:
                         find_codex()
 
 
-class TestFindBackendAutoOpenrouter:
-    def test_find_backend_auto_with_openrouter_key(self):
-        """Auto mode selects openrouter when only OPENROUTER_API_KEY is set."""
-        with mock_env(
-            ANTHROPIC_API_KEY=None,
-            OPENAI_API_KEY=None,
-            OPENROUTER_API_KEY="sk-or-test123",
-            PREFERRED_AI_BACKEND="auto",
-            CLAUDE_CLI_PATH=None,
-            CODEX_CLI_PATH=None,
-        ):
-            with patch("shutil.which", return_value=None):
-                with patch("subprocess.run", side_effect=Exception("no CLI")):
-                    backend = find_backend()
-                    assert backend["type"] == "openrouter"
-
-    def test_find_backend_preferred_openrouter(self):
-        """PREFERRED_AI_BACKEND=openrouter returns openrouter type."""
-        with mock_env(PREFERRED_AI_BACKEND="openrouter"):
-            backend = find_backend()
-            assert backend["type"] == "openrouter"

@@ -14,7 +14,6 @@ const BACKEND_OPTIONS: { value: AppSettings['preferredAiBackend']; label: string
   { value: 'codex-cli', label: 'Codex CLI' },
   { value: 'anthropic', label: 'Anthropic API' },
   { value: 'openai', label: 'OpenAI API' },
-  { value: 'openrouter', label: 'OpenRouter API' },
 ]
 
 export function SettingsModal({ isOpen, onClose }: Props) {
@@ -123,16 +122,6 @@ export function SettingsModal({ isOpen, onClose }: Props) {
               />
             </div>
 
-            <div className="settings-row">
-              <div className="settings-label" style={{ minWidth: 120 }}>OpenRouter API Key</div>
-              <input
-                className="settings-input masked"
-                type="text"
-                placeholder="sk-or-..."
-                value={settings.apiKeys.openrouter || ''}
-                onChange={e => updateApiKey('openrouter', e.target.value)}
-              />
-            </div>
           </div>
 
           <div className="settings-section">

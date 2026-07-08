@@ -757,9 +757,6 @@ pub async fn write_settings(
     if let Some(key) = &settings_val.api_keys.openai {
         env_vars.push(("OPENAI_API_KEY".to_string(), key.clone()));
     }
-    if let Some(key) = &settings_val.api_keys.openrouter {
-        env_vars.push(("OPENROUTER_API_KEY".to_string(), key.clone()));
-    }
 
     // Get the event_tx from the app — create a new channel that feeds the same event loop
     // We replace the sidecar in the existing Arc<Mutex<Option<Sidecar>>>

@@ -9,8 +9,6 @@ pub struct ApiKeys {
     pub anthropic: Option<String>,
     #[serde(default)]
     pub openai: Option<String>,
-    #[serde(default)]
-    pub openrouter: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -40,7 +38,7 @@ impl Default for AppSettings {
             skip_slides_review: false,
             preferred_ai_backend: default_backend(),
             advanced_notes_generation: false,
-            api_keys: ApiKeys { anthropic: None, openai: None, openrouter: None },
+            api_keys: ApiKeys { anthropic: None, openai: None },
             quick_export_format: default_export_format(),
             browser_for_cookies: default_browser(),
         }
@@ -49,7 +47,7 @@ impl Default for AppSettings {
 
 impl Default for ApiKeys {
     fn default() -> Self {
-        Self { anthropic: None, openai: None, openrouter: None }
+        Self { anthropic: None, openai: None }
     }
 }
 
@@ -86,7 +84,6 @@ mod tests {
         assert_eq!(settings.preferred_ai_backend, "auto");
         assert!(settings.api_keys.anthropic.is_none());
         assert!(settings.api_keys.openai.is_none());
-        assert!(settings.api_keys.openrouter.is_none());
         assert_eq!(settings.quick_export_format, "md");
         assert_eq!(settings.browser_for_cookies, "chrome");
     }
@@ -101,7 +98,6 @@ mod tests {
             api_keys: ApiKeys {
                 anthropic: Some("sk-ant-test".to_string()),
                 openai: None,
-                openrouter: None,
             },
             quick_export_format: "pdf".to_string(),
             browser_for_cookies: "firefox".to_string(),

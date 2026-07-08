@@ -60,12 +60,11 @@ export interface SidecarCommand {
 
 export interface AppSettings {
   skipSlidesReview: boolean
-  preferredAiBackend: 'auto' | 'claude-cli' | 'codex-cli' | 'anthropic' | 'openai' | 'openrouter'
+  preferredAiBackend: 'auto' | 'claude-cli' | 'codex-cli' | 'anthropic' | 'openai'
   advancedNotesGeneration: boolean
   apiKeys: {
     anthropic?: string
     openai?: string
-    openrouter?: string
   }
   quickExportFormat: 'md' | 'pdf'
   browserForCookies: 'chrome' | 'firefox'
