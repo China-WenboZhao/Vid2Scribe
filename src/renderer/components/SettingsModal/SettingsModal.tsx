@@ -69,7 +69,6 @@ export function SettingsModal({ isOpen, onClose }: Props) {
                 <div className="settings-toggle-thumb" />
               </label>
             </div>
-            {/* TODO: Re-enable once advanced generation is validated against basic approach
             <div className="settings-row">
               <div style={{ flex: 1 }}>
                 <div className="settings-label">Advanced Notes Generation</div>
@@ -85,7 +84,6 @@ export function SettingsModal({ isOpen, onClose }: Props) {
                 <div className="settings-toggle-thumb" />
               </label>
             </div>
-            */}
           </div>
 
           <div className="settings-section">
