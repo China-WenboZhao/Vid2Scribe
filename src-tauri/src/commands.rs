@@ -63,6 +63,7 @@ pub async fn add_job(url: String, state: State<'_, AppState>, app: AppHandle) ->
         let mut waiting_job = job.clone();
         waiting_job.state = "waiting".to_string();
         state.db.update_job(&waiting_job);
+        send_fetch_title(&state, &waiting_job).await;
         return Ok(waiting_job);
     }
 
@@ -1008,6 +1009,20 @@ async fn send_start_command_inner(state: &AppState, job: &Job, stage: &str) {
 
 async fn send_start_command(state: &State<'_, AppState>, _app: &AppHandle, job: &Job, stage: &str) {
     send_start_command_inner(state, job, stage).await;
+}
+
+async fn send_fetch_title(state: &AppState, job: &Job) {
+    let loaded_settings = settings::load_settings(&state.settings_path);
+    let cmd = json!({
+        "type": "fetch_title",
+        "jobId": job.id,
+        "url": job.url,
+        "browserForCookies": loaded_settings.browser_for_cookies,
+    });
+    let sidecar = state.sidecar.lock().await;
+    if let Some(s) = sidecar.as_ref() {
+        s.send(&cmd).await;
+    }
 }
 
 fn export_notes_as_zip(notes_path: &str, zip_path: &str, md_filename: &str) -> Result<(), String> {
