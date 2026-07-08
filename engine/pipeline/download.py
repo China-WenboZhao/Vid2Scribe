@@ -1,4 +1,4 @@
-"""Download stage: yt-dlp fetch with title extraction."""
+"""Download stage: yt-dlp video fetch."""
 from __future__ import annotations
 
 import os
@@ -52,7 +52,8 @@ def run_download(
 ) -> Path:
     """Download the video. Returns the path to the video file.
 
-    yt-dlp handles partial resume via .part files natively.
+    Title fetching is handled separately via the fetch_title sidecar command.
+    on_title is kept for API compatibility but no longer called here.
     """
     work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -60,10 +61,6 @@ def run_download(
         raise StopIteration("stopped before download")
 
     on_stage(job_id, "download")
-
-    title = _fetch_title(url)
-    if on_title and title:
-        on_title(job_id, title)
 
     video_path = download_video(url, work_dir, stop=stop)
     return video_path

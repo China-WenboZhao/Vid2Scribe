@@ -119,69 +119,41 @@ class TestFetchTitle:
 
 class TestRunDownload:
     @patch("engine.pipeline.download.download_video")
-    @patch("engine.pipeline.download._fetch_title")
-    def test_run_download_full_flow(self, mock_fetch_title, mock_download, tmp_path):
-        """Full flow: fetches title, calls on_title, downloads video."""
+    def test_run_download_full_flow(self, mock_download, tmp_path):
+        """Downloads video and signals stage start."""
         video_path = tmp_path / "video.mp4"
         video_path.write_bytes(b"fake video")
 
-        mock_fetch_title.return_value = "My Video"
         mock_download.return_value = video_path
 
         on_stage = MagicMock()
-        on_title = MagicMock()
 
         result = run_download(
             work_dir=tmp_path,
             url="http://example.com/vid",
             job_id="j1",
             on_stage=on_stage,
-            on_title=on_title,
         )
 
         assert result == video_path
         on_stage.assert_called_once_with("j1", "download")
-        on_title.assert_called_once_with("j1", "My Video")
         mock_download.assert_called_once_with("http://example.com/vid", tmp_path, stop=None)
 
     @patch("engine.pipeline.download.download_video")
-    @patch("engine.pipeline.download._fetch_title")
-    def test_run_download_no_title_skips_callback(self, mock_fetch_title, mock_download, tmp_path):
-        """When _fetch_title returns None, on_title is not called."""
+    def test_run_download_no_on_title_callback(self, mock_download, tmp_path):
+        """on_title param is accepted but not called (title fetched separately)."""
         video_path = tmp_path / "video.mp4"
         video_path.write_bytes(b"fake video")
 
-        mock_fetch_title.return_value = None
         mock_download.return_value = video_path
 
         on_title = MagicMock()
-
-        run_download(
-            work_dir=tmp_path,
-            url="http://example.com/vid",
-            job_id="j2",
-            on_stage=MagicMock(),
-            on_title=on_title,
-        )
-
-        on_title.assert_not_called()
-
-    @patch("engine.pipeline.download.download_video")
-    @patch("engine.pipeline.download._fetch_title")
-    def test_run_download_no_on_title_callback(self, mock_fetch_title, mock_download, tmp_path):
-        """When on_title is None, doesn't crash even with a title."""
-        video_path = tmp_path / "video.mp4"
-        video_path.write_bytes(b"fake video")
-
-        mock_fetch_title.return_value = "My Video"
-        mock_download.return_value = video_path
-
-        # on_title defaults to None
         result = run_download(
             work_dir=tmp_path,
             url="http://example.com/vid",
             job_id="j3",
             on_stage=MagicMock(),
+            on_title=on_title,
         )
         assert result == video_path
 

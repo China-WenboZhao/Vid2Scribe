@@ -51,6 +51,7 @@ pub async fn add_job(url: String, state: State<'_, AppState>, app: AppHandle) ->
         stage_pct: 0,
     };
     state.db.insert_job(&job);
+    send_fetch_title(&state, &job).await;
 
     let acquired = {
         let mut sched = state.scheduler.lock().await;
@@ -63,7 +64,6 @@ pub async fn add_job(url: String, state: State<'_, AppState>, app: AppHandle) ->
         let mut waiting_job = job.clone();
         waiting_job.state = "waiting".to_string();
         state.db.update_job(&waiting_job);
-        send_fetch_title(&state, &waiting_job).await;
         return Ok(waiting_job);
     }
 
