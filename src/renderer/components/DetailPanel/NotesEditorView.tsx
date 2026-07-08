@@ -12,6 +12,42 @@ interface Props {
   job: Job
 }
 
+function ExportDropdown({ onExportMd, onExportPdf, disabled }: {
+  onExportMd: () => void
+  onExportPdf: () => void
+  disabled: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+
+  return (
+    <div className="export-dropdown" ref={ref}>
+      <button
+        className={`notes-toolbar-btn${disabled ? ' saving' : ''}`}
+        onClick={() => setOpen(!open)}
+        disabled={disabled}
+      >
+        ⬇ Export As...
+      </button>
+      {open && (
+        <div className="export-dropdown-menu">
+          <button onClick={() => { onExportMd(); setOpen(false) }}>Markdown (.md)</button>
+          <button onClick={() => { onExportPdf(); setOpen(false) }}>PDF (.pdf)</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function NotesEditorView({ job }: Props) {
   const [content, setContent] = useState('')
   const [saving, setSaving] = useState(false)
@@ -123,20 +159,11 @@ export function NotesEditorView({ job }: Props) {
         <span className={`notes-save-indicator${saved ? ' visible' : ''}`}>
           Saved
         </span>
-        <button
-          className={`notes-toolbar-btn${saving ? ' saving' : ''}`}
-          onClick={handleExportMd}
+        <ExportDropdown
+          onExportMd={handleExportMd}
+          onExportPdf={handleExportPdf}
           disabled={saving}
-        >
-          ⬇ Export MD
-        </button>
-        <button
-          className={`notes-toolbar-btn${saving ? ' saving' : ''}`}
-          onClick={handleExportPdf}
-          disabled={saving}
-        >
-          ⬇ Export PDF
-        </button>
+        />
       </div>
       <div
         className="notes-editor-body"
