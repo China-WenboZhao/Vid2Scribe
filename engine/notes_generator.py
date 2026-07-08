@@ -275,7 +275,7 @@ def _run_with_anthropic_api(
 
     full_content = []
     with client.messages.stream(
-        model="claude-sonnet-4-20250514",
+        model="claude-sonnet-4-5-20250514",
         max_tokens=8192,
         messages=[{"role": "user", "content": content}],
     ) as stream:
@@ -298,7 +298,7 @@ def _run_with_chat_api(
     keyframes: list[str],
     work_dir: Path,
     on_chunk: Callable[[str], None],
-    model: str = "gpt-4o",
+    model: str = "gpt-5-mini",
     base_url: Optional[str] = None,
     api_key_env: str = "OPENAI_API_KEY",
     stop: Optional[threading.Event] = None,
@@ -471,7 +471,7 @@ def _generate_budget(
     elif btype == "openai":
         return _run_with_chat_api(
             BUDGET_SYSTEM_PROMPT + "\n\n" + user_prompt, [], work_dir, on_chunk,
-            model="gpt-4o", stop=stop,
+            model="gpt-5-mini", stop=stop,
         )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")
@@ -523,7 +523,7 @@ def _generate_advanced(
     elif btype == "openai":
         extraction = _run_with_chat_api(
             pass1_system + "\n\n" + pass1_user, keyframes, work_dir, lambda _: None,
-            model="gpt-4o", stop=stop,
+            model="gpt-5-mini", stop=stop,
         )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")
@@ -580,7 +580,7 @@ def _generate_advanced(
     elif btype == "openai":
         return _run_with_chat_api(
             pass2_system + "\n\n" + pass2_user, [], work_dir, on_chunk,
-            model="gpt-4o", stop=stop,
+            model="gpt-5-mini", stop=stop,
         )
     else:
         raise RuntimeError(f"Unknown backend type: {btype}")

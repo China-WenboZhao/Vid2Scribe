@@ -352,7 +352,7 @@ class TestRunWithChatApi:
                         [keyframe],
                         work_dir,
                         on_chunk=chunks.append,
-                        model="gpt-4o",
+                        model="gpt-5-mini",
                     )
 
         assert chunks == ["# Title\n", "Body text\n"]
@@ -395,7 +395,7 @@ class TestRunWithChatApi:
                         [keyframe],
                         work_dir,
                         on_chunk=chunks.append,
-                        model="gpt-4o",
+                        model="gpt-5-mini",
                         stop=stop,
                     )
 
@@ -490,7 +490,7 @@ class TestGenerateNotes:
 
         mock_chat.assert_called_once()
         call_kwargs = mock_chat.call_args[1]
-        assert call_kwargs["model"] == "gpt-4o"
+        assert call_kwargs["model"] == "gpt-5-mini"
     def test_generate_notes_routes_to_codex_cli(self, tmp_path):
         """generate_notes dispatches to _run_with_cli for codex-cli backend."""
         with patch(
