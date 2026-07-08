@@ -184,8 +184,11 @@ def _run_with_cli(
     work_dir: Path,
     on_chunk: Callable[[str], None],
     stop: Optional[threading.Event] = None,
+    timeout_secs: int = 300,
 ) -> str:
     """Run generation via a CLI that reads a prompt from stdin and streams text to stdout."""
+    import time
+
     notes_file = work_dir / "notes.md"
     tmp_file = work_dir / "notes.md.tmp"
 
@@ -210,7 +213,12 @@ def _run_with_cli(
     stderr_thread.start()
 
     full_content = []
+    deadline = time.monotonic() + timeout_secs
     for chunk in proc.stdout:
+        if time.monotonic() > deadline:
+            proc.terminate()
+            proc.wait(timeout=5)
+            raise RuntimeError(f"Notes generation timed out after {timeout_secs}s")
         if stop is not None and stop.is_set():
             proc.terminate()
             try:
@@ -220,7 +228,8 @@ def _run_with_cli(
             break
         on_chunk(chunk)
         full_content.append(chunk)
-    proc.wait()
+        deadline = time.monotonic() + timeout_secs
+    proc.wait(timeout=30)
     stderr_thread.join(timeout=2)
 
     if proc.returncode != 0 and (stop is None or not stop.is_set()):
@@ -511,11 +520,11 @@ def _generate_advanced(
                "--tools", "Read", "--dangerously-skip-permissions"]
         extraction = _run_with_cli(cmd, full, work_dir, lambda _: None, stop=stop)
     elif btype == "codex-cli":
-        full = pass1_system + "\n\n" + pass1_user + "\n\nSlide image files (read them):\n"
-        for kf in keyframes:
-            full += f"  {kf}\n"
+        full = pass1_system + "\n\n" + pass1_user
         cmd = [backend["bin"], "exec", "--sandbox", "read-only",
                "--dangerously-bypass-approvals-and-sandbox"]
+        for kf in keyframes:
+            cmd += ["-i", kf]
         extraction = _run_with_cli(cmd, full, work_dir, lambda _: None, stop=stop)
     elif btype == "anthropic":
         extraction = _run_with_anthropic_api(
@@ -539,6 +548,11 @@ def _generate_advanced(
     extraction_path = Path(extraction)
     if extraction_path.exists():
         extraction = extraction_path.read_text(encoding="utf-8")
+
+    if not extraction or not extraction.strip():
+        extraction = "(Vision extraction failed — falling back to OCR)"
+        for i, kf in enumerate(keyframes, start=1):
+            extraction += f"\n\nSlide {i} ({Path(kf).name}): {_run_ocr(kf)}"
 
     if stop and stop.is_set():
         return str(work_dir / "notes.md")
