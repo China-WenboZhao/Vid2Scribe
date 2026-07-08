@@ -70,9 +70,9 @@ def _make_stop_queue(stop_event: threading.Event) -> StopQueue:
 def _cleanup_artifacts(work_dir: Path) -> None:
     """Remove intermediate files after notes generation completes.
 
-    Keeps only notes.md and slide_*.png — everything else is intermediate.
+    Keeps: notes.md, slide_*.png, transcript.json (for future re-generation).
     """
-    for pattern in ["video.*", "*.srt", "*.vtt", "transcript.json", "pipeline_checkpoint.json", "*.wav"]:
+    for pattern in ["video.*", "*.srt", "*.vtt", "pipeline_checkpoint.json", "*.wav"]:
         for f in work_dir.glob(pattern):
             if f.is_file():
                 f.unlink(missing_ok=True)
