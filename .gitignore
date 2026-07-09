@@ -4,9 +4,6 @@ dist-electron
 out
 build
 
-# Lock files — not committed (internal registry differences between contributors)
-package-lock.json
-
 # OS / editor
 .DS_Store
 .eslintcache
