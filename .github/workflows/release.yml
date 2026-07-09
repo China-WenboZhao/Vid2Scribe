@@ -50,8 +50,19 @@ jobs:
       - name: Bundle sidecar
         run: ./scripts/bundle-sidecar.sh
 
+      - name: Ad-hoc sign bundled binaries
+        run: |
+          for bin in src-tauri/binaries/*; do
+            codesign --force --sign - "$bin"
+          done
+
       - name: Build Tauri app
         run: npx tauri build --target aarch64-apple-darwin
+
+      - name: Ad-hoc sign the app bundle
+        run: |
+          APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Vid2Scribe.app"
+          codesign --force --deep --sign - "$APP"
 
       - name: Rename artifacts
         run: |
