@@ -67,7 +67,7 @@ Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes spe
 
 Everything is bundled inside the app — Python, ffmpeg, Whisper, ML models. No additional installation needed.
 
-> **Note:** Builds are currently unsigned (no Apple Developer ID). After dragging Vid2Scribe into Applications, clear the quarantine flag once:
+> **Note for macOS users:** Builds are currently unsigned (no Apple Developer ID). After dragging Vid2Scribe into Applications, clear the quarantine flag once:
 > ```
 > xattr -cr /Applications/Vid2Scribe.app
 > ```
