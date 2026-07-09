@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { checkForUpdates } from '../lib/updater'
 import { TitleBar } from './TitleBar'
 import { ListPanel } from './ListPanel/ListPanel'
 import { DetailPanel } from './DetailPanel/DetailPanel'
@@ -25,6 +26,7 @@ export default function App() {
 
   useEffect(() => {
     window.vid2scribe.checkModelsReady().then(r => setModelsReady(r.ready))
+    checkForUpdates()
   }, [])
 
   useEffect(() => {

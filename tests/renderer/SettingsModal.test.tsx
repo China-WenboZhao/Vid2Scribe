@@ -77,7 +77,7 @@ describe('SettingsModal', () => {
     expect(select).toHaveValue('claude-cli')
   })
 
-  it('enters API keys (anthropic, openai, openrouter)', async () => {
+  it('enters API keys (anthropic, openai)', async () => {
     render(<SettingsModal isOpen={true} onClose={vi.fn()} />)
     await waitFor(() => expect(screen.getByText('Anthropic API Key')).toBeInTheDocument())
 
@@ -88,10 +88,6 @@ describe('SettingsModal', () => {
     const openaiInput = screen.getByPlaceholderText('sk-...')
     fireEvent.change(openaiInput, { target: { value: 'sk-test456' } })
     expect(openaiInput).toHaveValue('sk-test456')
-
-    const openrouterInput = screen.getByPlaceholderText('sk-or-...')
-    fireEvent.change(openrouterInput, { target: { value: 'sk-or-test789' } })
-    expect(openrouterInput).toHaveValue('sk-or-test789')
   })
 
   it('changes browser for cookies dropdown', async () => {
@@ -161,12 +157,11 @@ describe('SettingsModal', () => {
   it('renders pre-existing API keys on load', async () => {
     ;(window.vid2scribe.readSettings as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...defaultSettings,
-      apiKeys: { anthropic: 'sk-ant-existing', openai: 'sk-existing', openrouter: 'sk-or-existing' },
+      apiKeys: { anthropic: 'sk-ant-existing', openai: 'sk-existing' },
     })
     render(<SettingsModal isOpen={true} onClose={vi.fn()} />)
     await waitFor(() => expect(screen.getByPlaceholderText('sk-ant-...')).toHaveValue('sk-ant-existing'))
     expect(screen.getByPlaceholderText('sk-...')).toHaveValue('sk-existing')
-    expect(screen.getByPlaceholderText('sk-or-...')).toHaveValue('sk-or-existing')
   })
 
   it('clearing an API key sets it to undefined', async () => {

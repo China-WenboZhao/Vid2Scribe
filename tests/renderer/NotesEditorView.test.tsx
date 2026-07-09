@@ -57,14 +57,16 @@ describe('NotesEditorView', () => {
     expect(screen.getByText('CS229 Lec 1')).toBeInTheDocument()
   })
 
-  it('renders Export MD button', async () => {
+  it('renders Export As dropdown', async () => {
     render(<NotesEditorView job={makeJob()} />)
-    expect(screen.getByText(/Export MD/)).toBeInTheDocument()
+    expect(screen.getByText(/Export As/)).toBeInTheDocument()
   })
 
-  it('renders Export PDF button', async () => {
+  it('shows Markdown and PDF options when dropdown is opened', async () => {
     render(<NotesEditorView job={makeJob()} />)
-    expect(screen.getByText(/Export PDF/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText(/Export As/))
+    expect(screen.getByText('Markdown (.md)')).toBeInTheDocument()
+    expect(screen.getByText('PDF (.pdf)')).toBeInTheDocument()
   })
 
   it('loads notes content on mount', async () => {
@@ -74,20 +76,22 @@ describe('NotesEditorView', () => {
     })
   })
 
-  it('calls exportMd when Export MD is clicked', async () => {
+  it('calls exportMd when Markdown option is clicked', async () => {
     render(<NotesEditorView job={makeJob()} />)
     await waitFor(() => expect(window.vid2scribe.readNotes).toHaveBeenCalled())
+    fireEvent.click(screen.getByText(/Export As/))
     await act(async () => {
-      fireEvent.click(screen.getByText(/Export MD/))
+      fireEvent.click(screen.getByText('Markdown (.md)'))
     })
     expect(window.vid2scribe.exportMd).toHaveBeenCalledWith('/work/notes.md', 'CS229 Lec 1.md')
   })
 
-  it('calls exportPdf when Export PDF is clicked', async () => {
+  it('calls exportPdf when PDF option is clicked', async () => {
     render(<NotesEditorView job={makeJob()} />)
     await waitFor(() => expect(window.vid2scribe.readNotes).toHaveBeenCalled())
+    fireEvent.click(screen.getByText(/Export As/))
     await act(async () => {
-      fireEvent.click(screen.getByText(/Export PDF/))
+      fireEvent.click(screen.getByText('PDF (.pdf)'))
     })
     expect(window.vid2scribe.exportPdf).toHaveBeenCalledWith('job-1', 'CS229 Lec 1')
   })
@@ -147,8 +151,9 @@ describe('NotesEditorView', () => {
   it('does not call exportMd when notesPath is null', async () => {
     render(<NotesEditorView job={makeJob({ notesPath: null })} />)
     await waitFor(() => expect(window.vid2scribe.readNotes).toHaveBeenCalled())
+    fireEvent.click(screen.getByText(/Export As/))
     await act(async () => {
-      fireEvent.click(screen.getByText(/Export MD/))
+      fireEvent.click(screen.getByText('Markdown (.md)'))
     })
     expect(window.vid2scribe.exportMd).not.toHaveBeenCalled()
   })
@@ -207,7 +212,7 @@ describe('NotesEditorView', () => {
     expect(window.vid2scribe.saveNotes).toHaveBeenCalledTimes(1)
   })
 
-  it('disables buttons while saving', async () => {
+  it('disables export dropdown while saving', async () => {
     // Make saveNotes hang (never resolve) so we catch the "saving" state
     ;(window.vid2scribe.saveNotes as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -222,11 +227,9 @@ describe('NotesEditorView', () => {
       vi.advanceTimersByTime(1000)
     })
 
-    // While saving, buttons should be disabled
-    const exportMdBtn = screen.getByText(/Export MD/)
-    const exportPdfBtn = screen.getByText(/Export PDF/)
-    expect(exportMdBtn).toBeDisabled()
-    expect(exportPdfBtn).toBeDisabled()
+    // While saving, export dropdown button should be disabled
+    const exportBtn = screen.getByText(/Export As/)
+    expect(exportBtn).toBeDisabled()
   })
 
   it('shows dialog message when Export PDF fails with single-line error', async () => {
@@ -236,8 +239,9 @@ describe('NotesEditorView', () => {
     render(<NotesEditorView job={makeJob()} />)
     await waitFor(() => expect(window.vid2scribe.readNotes).toHaveBeenCalled())
 
+    fireEvent.click(screen.getByText(/Export As/))
     await act(async () => {
-      fireEvent.click(screen.getByText(/Export PDF/))
+      fireEvent.click(screen.getByText('PDF (.pdf)'))
     })
 
     await waitFor(() => {
@@ -255,8 +259,9 @@ describe('NotesEditorView', () => {
     render(<NotesEditorView job={makeJob()} />)
     await waitFor(() => expect(window.vid2scribe.readNotes).toHaveBeenCalled())
 
+    fireEvent.click(screen.getByText(/Export As/))
     await act(async () => {
-      fireEvent.click(screen.getByText(/Export PDF/))
+      fireEvent.click(screen.getByText('PDF (.pdf)'))
     })
 
     await waitFor(() => {
