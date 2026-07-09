@@ -1,35 +1,70 @@
-# Vid2Scribe
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="80" />
+</p>
 
-Turn video lectures into structured, readable notes. Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes speech, and generates formatted notes with AI.
+<h1 align="center">Vid2Scribe</h1>
+
+<p align="center">
+  Turn video lectures into structured, readable notes — automatically.
+</p>
+
+<p align="center">
+  <a href="https://github.com/China-WenboZhao/Vid2Scribe/releases/latest">
+    <img src="https://img.shields.io/github/v/release/China-WenboZhao/Vid2Scribe?style=flat-square&color=blue" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/China-WenboZhao/Vid2Scribe/releases">
+    <img src="https://img.shields.io/github/downloads/China-WenboZhao/Vid2Scribe/total?style=flat-square" alt="Downloads" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-AGPL--3.0-green?style=flat-square" alt="License" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-macOS%2011%2B%20(Apple%20Silicon)-lightgrey?style=flat-square" alt="Platform" />
+</p>
+
+---
+
+Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes speech, and generates formatted notes with AI. Everything runs locally on your Mac; only the AI generation step calls an external API.
+
+## Preview
+
+<p align="center">
+  <img src="assets/screenshot-notes.png" width="800" alt="Notes editor with rendered markdown and LaTeX" />
+</p>
+
+<p align="center">
+  <em>Notes editor — markdown + LaTeX rendered side by side</em>
+</p>
+
+<p align="center">
+  <img src="assets/screenshot-review.png" width="800" alt="Slide review with video player and extracted frames" />
+</p>
+
+<p align="center">
+  <em>Slide review — video player with extracted frames timeline</em>
+</p>
 
 ## Features
 
-- Download from YouTube, Bilibili, and other platforms (via yt-dlp)
-- Intelligent slide extraction using CNN classification + perceptual hashing
-- OCR via Apple Vision (macOS) with tesseract fallback
-- Speech-to-text via subtitle tracks or local Whisper (Apple Silicon)
-- AI-powered notes generation (Claude, OpenAI, OpenRouter)
-- Review and edit extracted slides before generating notes
-- Export as Markdown
+- **Multi-source download** — YouTube, Bilibili, and 1000+ sites via yt-dlp
+- **Smart slide extraction** — CNN classification + perceptual hashing to detect unique frames
+- **OCR** — Apple Vision (macOS native) with tesseract fallback
+- **Transcription** — subtitle tracks or local Whisper on Apple Silicon (no cloud needed)
+- **AI notes generation** — Claude, GPT, or bring your own API key
+- **Slide review** — remove duplicates, reorder, or discard before generating
+- **Export** — Markdown or PDF, one click
 
-## Install
+## Download
 
-Download the latest `.dmg` from [Releases](../../releases), open it, and drag Vid2Scribe to Applications.
+| Platform | Architecture | Download |
+|----------|-------------|----------|
+| macOS 11+ | Apple Silicon (M1/M2/M3/M4) | [Latest DMG](https://github.com/China-WenboZhao/Vid2Scribe/releases/latest) |
 
-### System Requirements
+Everything is bundled inside the app — Python, ffmpeg, Whisper, ML models. No additional installation needed.
 
-- macOS 11+ (Apple Silicon or Intel)
-
-Everything else (Python runtime, ffmpeg, ML libraries) is bundled inside the app — no additional installation needed.
-
-### First Launch (macOS Gatekeeper)
-
-Since the app is not notarized with Apple, macOS will block it on first open. To allow it:
-
-1. Right-click (or Control-click) the app → **Open** → click **Open** in the dialog
-2. Or run in Terminal: `xattr -cr /Applications/Vid2Scribe.app`
-
-This is only needed once.
+> **Note:** Builds are currently unsigned (no Apple Developer ID). After dragging Vid2Scribe into Applications, clear the quarantine flag once:
+> ```
+> xattr -cr /Applications/Vid2Scribe.app
+> ```
 
 ## Usage
 
@@ -41,16 +76,35 @@ This is only needed once.
 
 ## Configuration
 
-Open Settings to configure:
-- **AI Backend:** Claude (via CLI), Anthropic API, OpenAI, or OpenRouter
-- **API Keys:** For your chosen backend
-- **Concurrency:** Parallel downloads, extraction workers
-- **Model:** Which LLM to use for notes generation
+Open **Settings** to configure:
+
+| Setting | Options |
+|---------|---------|
+| AI Backend | Claude CLI, Anthropic API, OpenAI |
+| API Keys | For your chosen backend |
+| Export Format | Markdown, PDF |
+| Browser for Cookies | Chrome, Firefox (for authenticated downloads) |
+
+## Tech Stack
+
+Built with [Tauri 2](https://v2.tauri.app/) + React 19 + Python.
+
+| Layer | Technology |
+|-------|-----------|
+| Frontend | React 19, Zustand, Vite |
+| Backend | Rust (Tauri 2) |
+| Engine | Python (PyInstaller sidecar) |
+| ML | ONNX ResNet-34, Whisper.cpp (Metal) |
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for build instructions, testing, and contribution workflow.
+```bash
+npm run dev      # Launch Tauri dev mode
+npm run build    # Production build
+```
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for full build instructions, testing, and contribution workflow.
 
 ## License
 
-MIT
+[AGPL-3.0](LICENSE)
