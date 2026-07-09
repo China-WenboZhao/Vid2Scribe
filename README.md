@@ -75,7 +75,7 @@ Everything is bundled inside the app — Python, ffmpeg, Whisper, ML models. No 
 
 > **Note for macOS users:** Builds are currently unsigned (no Apple Developer ID). After dragging Vid2Scribe into Applications, clear the quarantine flag once:
 > ```
-> xattr -cr /Applications/Vid2Scribe.app
+> sudo xattr -cr /Applications/Vid2Scribe.app
 > ```
 
 ## Usage
