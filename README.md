@@ -45,14 +45,17 @@ Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes spe
 
 ## Features
 
+- **Zero-install, single DMG** — everything bundled: Python runtime, ffmpeg, Whisper, ML models. Download, drag to Applications, done
+- **Platform-optimized** — Apple Vision for OCR, Metal-accelerated Whisper for transcription, native macOS APIs throughout. Each component uses the best available system capability
+- **Pipeline orchestration** — five-stage pipeline (download → extract → review → transcribe → generate) with per-stage concurrency control. Process multiple videos in parallel; each stage runs independently without blocking others
 - **Multi-source download** — YouTube, Bilibili, and 1000+ sites via yt-dlp
-- **Intelligent slide extraction** — ResNet-34 CNN classifies frames into slide vs. non-slide (speaker, audience, transition), then perceptual hashing deduplicates. Handles progressive-reveal slides (bullet-by-bullet animations) by keeping only the final complete version, and automatically removes human-only frames
-- **OCR + text extraction** — Apple Vision (macOS native) reads text from each slide; combined with perceptual hashing, this enables content-aware deduplication even when visual differences are subtle
+- **Intelligent slide extraction** — ResNet-34 CNN classifies frames into slide vs. non-slide (speaker, audience, transition), then Apple Vision OCR reads text from each frame and combines with perceptual hashing to deduplicate. Handles progressive-reveal slides (bullet-by-bullet animations) by keeping only the final complete version, and automatically removes human-only frames
 - **Transcription** — subtitle tracks or local Whisper.cpp on Apple Silicon (Metal-accelerated, no cloud needed)
 - **Two notes generation modes:**
   - *Basic* — fast, straightforward summarization from slides + transcript
   - *Advanced* — preserves mathematical formulas (LaTeX), tables, code blocks, and lecture structure with higher fidelity
-- **Slide review** — remove duplicates, reorder, or discard before generating
+- **Interactive slide review** — video player synced with extracted frames; remove, reorder, or add slides at any timestamp before generating notes
+- **Checkpoint & resume** — every stage saves progress atomically. Interrupted? Resume exactly where you left off
 - **Export** — Markdown or PDF, one click
 
 ## Download
@@ -70,11 +73,12 @@ Everything is bundled inside the app — Python, ffmpeg, Whisper, ML models. No 
 
 ## Usage
 
-1. Click **+** or paste a video URL
-2. Wait for download → slide extraction → transcription
-3. Review extracted slides (remove duplicates, reorder)
-4. Generate notes with your preferred AI backend
-5. Edit and export
+1. Click **+ Add Video** — provide a URL or select a local video file
+2. Wait for download → slide extraction
+3. Review extracted slides (remove duplicates, add missing ones)
+4. Continue → transcription runs automatically
+5. Generate notes with your preferred AI backend
+6. Edit and export
 
 ## Configuration
 
@@ -95,7 +99,7 @@ Built with [Tauri 2](https://v2.tauri.app/) + React 19 + Python.
 | Frontend | React 19, Zustand, Vite |
 | Backend | Rust (Tauri 2) |
 | Engine | Python (PyInstaller sidecar) |
-| ML | ONNX ResNet-34, Whisper.cpp (Metal) |
+| ML | ONNX ResNet-34, Whisper.cpp (Metal), Apple Vision OCR |
 
 ## Development
 

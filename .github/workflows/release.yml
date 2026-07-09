@@ -41,6 +41,9 @@ jobs:
           pip install pyinstaller
           pip install -r requirements.txt || true
 
+      - name: Install system dependencies
+        run: brew install quickjs
+
       - name: Bundle sidecar
         run: ./scripts/bundle-sidecar.sh
 

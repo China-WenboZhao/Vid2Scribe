@@ -5,7 +5,7 @@ use crate::sidecar::Sidecar;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
@@ -17,6 +17,7 @@ pub struct AppState {
     pub sidecar: Arc<tokio::sync::Mutex<Option<Sidecar>>>,
     pub settings_path: PathBuf,
     pub jobs_dir: PathBuf,
+    #[allow(dead_code)]
     pub resource_dir: PathBuf,
 }
 
@@ -727,76 +728,8 @@ pub fn read_settings(state: State<AppState>) -> AppSettings {
 pub async fn write_settings(
     settings_val: AppSettings,
     state: State<'_, AppState>,
-    app: AppHandle,
 ) -> Result<(), String> {
     settings::save_settings(&state.settings_path, &settings_val);
-
-    // Respawn sidecar with updated environment so API key / backend changes take effect
-    let resource_dir = &state.resource_dir;
-    let app_data = state.jobs_dir.parent().unwrap().to_path_buf();
-    let (sidecar_bin, sidecar_args) = crate::sidecar::find_sidecar_command(resource_dir, &app_data);
-    let models_dir = app_data.join("models");
-
-    let macos_dir = resource_dir.parent().unwrap_or(resource_dir).join("MacOS");
-    let sys_path = std::env::var("PATH").unwrap_or_default();
-    let path_env = if macos_dir.exists() {
-        format!("{}:{}", macos_dir.to_string_lossy(), sys_path)
-    } else {
-        sys_path
-    };
-
-    let mut env_vars = vec![
-        ("PATH".to_string(), path_env),
-        ("MODELS_DIR".to_string(), models_dir.to_string_lossy().to_string()),
-        ("PREFERRED_AI_BACKEND".to_string(), settings_val.preferred_ai_backend.clone()),
-        ("YT_DLP_COOKIES_BROWSER".to_string(), settings_val.browser_for_cookies.clone()),
-    ];
-    if let Some(key) = &settings_val.api_keys.anthropic {
-        env_vars.push(("ANTHROPIC_API_KEY".to_string(), key.clone()));
-    }
-    if let Some(key) = &settings_val.api_keys.openai {
-        env_vars.push(("OPENAI_API_KEY".to_string(), key.clone()));
-    }
-
-    // Get the event_tx from the app — create a new channel that feeds the same event loop
-    // We replace the sidecar in the existing Arc<Mutex<Option<Sidecar>>>
-    let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
-
-    let new_sidecar = Sidecar::spawn(&sidecar_bin, &sidecar_args, env_vars, event_tx).await;
-    {
-        let mut guard = state.sidecar.lock().await;
-        *guard = Some(new_sidecar);
-    }
-
-    // Spawn a reader for events from the new sidecar
-    let app_handle = app.clone();
-    tokio::spawn(async move {
-        while let Some(event) = event_rx.recv().await {
-            let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
-
-            if event_type == "sidecar_crashed" {
-                let state = app_handle.state::<AppState>();
-                state.db.mark_running_as_error("Sidecar process crashed. Retry to resume.");
-                let mut sched = state.scheduler.lock().await;
-                sched.reset_all();
-                let _ = app_handle.emit("jobs-changed", ());
-                continue;
-            }
-
-            if matches!(event_type, "stage_start" | "done" | "error" | "title" | "progress") {
-                let state = app_handle.state::<AppState>();
-                let _ = crate::commands::do_process_event(&event, &state, &app_handle).await;
-            }
-
-            if event_type == "progress" {
-                let _ = app_handle.emit("job-event", &event);
-            } else {
-                let _ = app_handle.emit("jobs-changed", ());
-                let _ = app_handle.emit("job-event", &event);
-            }
-        }
-    });
-
     Ok(())
 }
 
@@ -996,6 +929,9 @@ async fn send_start_command_inner(state: &AppState, job: &Job, stage: &str) {
         "keyframes": job.keyframes,
         "browserForCookies": loaded_settings.browser_for_cookies,
         "advancedNotesGeneration": loaded_settings.advanced_notes_generation,
+        "preferredAiBackend": loaded_settings.preferred_ai_backend,
+        "anthropicApiKey": loaded_settings.api_keys.anthropic,
+        "openaiApiKey": loaded_settings.api_keys.openai,
     });
 
     let sidecar = state.sidecar.lock().await;

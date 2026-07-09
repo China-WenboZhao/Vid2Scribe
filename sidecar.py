@@ -90,8 +90,17 @@ def handle_start(
     stop_events: dict,
     delete_dirs: dict,
     advanced_notes_generation: bool = False,
+    preferred_ai_backend: str = "",
+    anthropic_api_key: str = "",
+    openai_api_key: str = "",
 ) -> None:
     """Unified stage launcher. Branches on `stage` param."""
+    if preferred_ai_backend:
+        os.environ["PREFERRED_AI_BACKEND"] = preferred_ai_backend
+    if anthropic_api_key:
+        os.environ["ANTHROPIC_API_KEY"] = anthropic_api_key
+    if openai_api_key:
+        os.environ["OPENAI_API_KEY"] = openai_api_key
     # Cancel any existing thread for this job
     existing = stop_events.get(job_id)
     if existing:
@@ -245,6 +254,9 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                 advanced_notes_generation=cmd.get("advancedNotesGeneration", False),
                 stop_events=stop_events,
                 delete_dirs=delete_dirs,
+                preferred_ai_backend=cmd.get("preferredAiBackend", ""),
+                anthropic_api_key=cmd.get("anthropicApiKey") or "",
+                openai_api_key=cmd.get("openaiApiKey") or "",
             )
         elif t == "fetch_title":
             url = cmd.get("url", "")
