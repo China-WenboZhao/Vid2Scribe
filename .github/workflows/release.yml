@@ -11,15 +11,7 @@ env:
 
 jobs:
   release:
-    strategy:
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            runner: macos-latest
-          - target: x86_64-apple-darwin
-            runner: macos-13
-
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +19,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin
 
       - name: Install Node.js
         uses: actions/setup-node@v4
@@ -53,20 +45,48 @@ jobs:
         run: ./scripts/bundle-sidecar.sh
 
       - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx tauri build --target aarch64-apple-darwin
+
+      - name: Rename artifacts
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          DMG_SRC="src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/Vid2Scribe_${VERSION}_aarch64.dmg"
+          DMG_DST="Vid2Scribe_${VERSION}_mac_arm64.dmg"
+          cp "$DMG_SRC" "$DMG_DST"
+          echo "DMG_PATH=$DMG_DST" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Generate updater signature
+        run: |
+          APP_TAR="Vid2Scribe_${VERSION}_mac_arm64.app.tar.gz"
+          tar -czf "$APP_TAR" -C "src-tauri/target/aarch64-apple-darwin/release/bundle/macos" "Vid2Scribe.app"
+          SIG=$(npx @tauri-apps/cli signer sign "$APP_TAR" --private-key-path <(echo "$TAURI_SIGNING_PRIVATE_KEY") --password "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" 2>&1 | tail -1)
+          echo "APP_TAR=$APP_TAR" >> "$GITHUB_ENV"
+          echo "SIG=$SIG" >> "$GITHUB_ENV"
+
+      - name: Generate latest.json
+        run: |
+          cat > latest.json << EOF
+          {
+            "version": "${VERSION}",
+            "notes": "Vid2Scribe ${GITHUB_REF_NAME}",
+            "pub_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "platforms": {
+              "darwin-aarch64": {
+                "url": "https://github.com/China-WenboZhao/Vid2Scribe/releases/download/${GITHUB_REF_NAME}/${APP_TAR}",
+                "signature": "${SIG}"
+              }
+            }
+          }
+          EOF
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Vid2Scribe ${{ github.ref_name }}"
-          releaseBody: "See the assets below to download and install."
-          releaseDraft: true
-          prerelease: false
-          args: --target ${{ matrix.target }}
-          updaterJsonKeepUniversal: true
+          draft: true
+          name: "Vid2Scribe ${{ github.ref_name }}"
+          body: "See the assets below to download and install."
+          files: |
+            ${{ env.DMG_PATH }}
+            ${{ env.APP_TAR }}
+            latest.json
