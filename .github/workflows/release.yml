@@ -85,7 +85,19 @@ jobs:
         with:
           draft: true
           name: "Vid2Scribe ${{ github.ref_name }}"
-          body: "See the assets below to download and install."
+          body: |
+            Initial release.
+
+            ---
+
+            **⚠️ Note for macOS users**
+
+            Builds are unsigned (no Apple Developer ID). After dragging Vid2Scribe into Applications, clear the quarantine flag once:
+
+            ```
+            xattr -cr /Applications/Vid2Scribe.app
+            ```
+          generate_release_notes: false
           files: |
             ${{ env.DMG_PATH }}
             ${{ env.APP_TAR }}
