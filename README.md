@@ -28,14 +28,6 @@ Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes spe
 ## Preview
 
 <p align="center">
-  <img src="assets/screenshot-notes.png" width="800" alt="Notes editor with rendered markdown and LaTeX" />
-</p>
-
-<p align="center">
-  <em>Notes editor — markdown + LaTeX rendered side by side</em>
-</p>
-
-<p align="center">
   <img src="assets/screenshot-review.png" width="800" alt="Slide review with video player and extracted frames" />
 </p>
 
@@ -43,13 +35,23 @@ Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes spe
   <em>Slide review — video player with extracted frames timeline</em>
 </p>
 
+<p align="center">
+  <img src="assets/screenshot-notes.png" width="800" alt="Notes editor with rendered markdown and LaTeX" />
+</p>
+
+<p align="center">
+  <em>Notes editor — markdown + LaTeX rendered side by side</em>
+</p>
+
 ## Features
 
 - **Multi-source download** — YouTube, Bilibili, and 1000+ sites via yt-dlp
-- **Smart slide extraction** — CNN classification + perceptual hashing to detect unique frames
-- **OCR** — Apple Vision (macOS native) with tesseract fallback
-- **Transcription** — subtitle tracks or local Whisper on Apple Silicon (no cloud needed)
-- **AI notes generation** — Claude, GPT, or bring your own API key
+- **Intelligent slide extraction** — ResNet-34 CNN classifies frames into slide vs. non-slide (speaker, audience, transition), then perceptual hashing deduplicates. Handles progressive-reveal slides (bullet-by-bullet animations) by keeping only the final complete version, and automatically removes human-only frames
+- **OCR + text extraction** — Apple Vision (macOS native) reads text from each slide; combined with perceptual hashing, this enables content-aware deduplication even when visual differences are subtle
+- **Transcription** — subtitle tracks or local Whisper.cpp on Apple Silicon (Metal-accelerated, no cloud needed)
+- **Two notes generation modes:**
+  - *Basic* — fast, straightforward summarization from slides + transcript
+  - *Advanced* — preserves mathematical formulas (LaTeX), tables, code blocks, and lecture structure with higher fidelity
 - **Slide review** — remove duplicates, reorder, or discard before generating
 - **Export** — Markdown or PDF, one click
 
@@ -78,12 +80,11 @@ Everything is bundled inside the app — Python, ffmpeg, Whisper, ML models. No 
 
 Open **Settings** to configure:
 
-| Setting | Options |
-|---------|---------|
-| AI Backend | Claude CLI, Anthropic API, OpenAI |
-| API Keys | For your chosen backend |
-| Export Format | Markdown, PDF |
-| Browser for Cookies | Chrome, Firefox (for authenticated downloads) |
+| Setting | Description |
+|---------|-------------|
+| AI Backend | **CLI-based:** Claude Code, Codex (no API key needed) — **API-based:** Anthropic API, OpenAI API (requires your API key) |
+| Export Format | Markdown or PDF |
+| Browser for Cookies | Chrome or Firefox (for authenticated video downloads) |
 
 ## Tech Stack
 
