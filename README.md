@@ -57,7 +57,7 @@ Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes spe
 
 | Platform | Architecture | Download |
 |----------|-------------|----------|
-| macOS 11+ | Apple Silicon (M1/M2/M3/M4) | [Latest DMG](https://github.com/China-WenboZhao/Vid2Scribe/releases/latest) |
+| macOS 11+ | Apple Silicon (M series) | [Latest DMG](https://github.com/China-WenboZhao/Vid2Scribe/releases/latest) |
 
 Everything is bundled inside the app — Python, ffmpeg, Whisper, ML models. No additional installation needed.
 
