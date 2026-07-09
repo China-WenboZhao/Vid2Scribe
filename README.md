@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128@2x.png" width="80" />
+  <img src="assets/icon.png" width="80" />
 </p>
 
 <h1 align="center">Vid2Scribe</h1>
