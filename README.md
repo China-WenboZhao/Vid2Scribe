@@ -73,11 +73,11 @@ Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes spe
 
 Everything is bundled inside the app — Python, ffmpeg, Whisper, ML models. No additional installation needed.
 
-> **Note for macOS users:** Builds are currently unsigned (no Apple Developer ID). Before opening the DMG, clear the quarantine flag:
+> **Note for macOS users:** Builds are not notarized (no Apple Developer ID). macOS will block the app on first open. After dragging Vid2Scribe to Applications, run:
 > ```
-> xattr -d com.apple.quarantine ~/Downloads/Vid2Scribe_1.0.0_mac_arm64.dmg
+> sudo xattr -dr com.apple.quarantine /Applications/Vid2Scribe.app
 > ```
-> Then open the DMG and drag to Applications as normal.
+> This is only needed once.
 
 ## Usage
 
