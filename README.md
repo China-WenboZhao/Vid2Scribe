@@ -45,17 +45,22 @@ Paste a URL or drop a local file — Vid2Scribe extracts slides, transcribes spe
 
 ## Features
 
+**What makes it different:**
+
 - **Zero-install, single DMG** — everything bundled: Python runtime, ffmpeg, Whisper, ML models. Download, drag to Applications, done
-- **Platform-optimized** — Apple Vision for OCR, Metal-accelerated Whisper for transcription, native macOS APIs throughout. Each component uses the best available system capability
-- **Pipeline orchestration** — five-stage pipeline (download → extract → review → transcribe → generate) with per-stage concurrency control. Process multiple videos in parallel; each stage runs independently without blocking others
+- **Platform-optimized** — Apple Vision for OCR, Metal-accelerated Whisper for transcription, native macOS APIs throughout
+- **Pipeline orchestration** — five-stage pipeline with per-stage concurrency control. Process multiple videos in parallel; each stage runs independently without blocking others
+- **Checkpoint & resume** — every stage saves progress atomically. Interrupted? Resume exactly where you left off
+
+**The pipeline (in order):**
+
 - **Multi-source download** — YouTube, Bilibili, and 1000+ sites via yt-dlp
 - **Intelligent slide extraction** — ResNet-34 CNN classifies frames into slide vs. non-slide (speaker, audience, transition), then Apple Vision OCR reads text from each frame and combines with perceptual hashing to deduplicate. Handles progressive-reveal slides (bullet-by-bullet animations) by keeping only the final complete version, and automatically removes human-only frames
+- **Interactive slide review** — video player synced with extracted frames; remove duplicates or add slides at any timestamp before continuing
 - **Transcription** — subtitle tracks or local Whisper.cpp on Apple Silicon (Metal-accelerated, no cloud needed)
 - **Two notes generation modes:**
   - *Basic* — single-pass generation from slides + transcript
   - *Advanced* — two-pass approach: first extracts formulas and content from slide images via configured AI/model backend, then generates notes with higher accuracy on LaTeX, tables, and diagrams
-- **Interactive slide review** — video player synced with extracted frames; remove, reorder, or add slides at any timestamp before generating notes
-- **Checkpoint & resume** — every stage saves progress atomically. Interrupted? Resume exactly where you left off
 - **Export** — Markdown or PDF, one click
 
 ## Download
