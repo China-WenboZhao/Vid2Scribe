@@ -117,6 +117,12 @@ npm run build    # Production build
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for full build instructions, testing, and contribution workflow.
 
+## Contributors
+
+<a href="https://github.com/China-WenboZhao/Vid2Scribe/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=China-WenboZhao/Vid2Scribe" />
+</a>
+
 ## Acknowledgements
 
 - [lecture2notes](https://github.com/HHousen/lecture2notes) — research on lecture video summarization via slide classification and text analysis; inspired our CNN-based extraction approach
