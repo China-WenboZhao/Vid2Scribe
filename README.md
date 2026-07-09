@@ -112,6 +112,11 @@ npm run build    # Production build
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for full build instructions, testing, and contribution workflow.
 
+## Acknowledgements
+
+- [lecture2notes](https://github.com/HHousen/lecture2notes) — research on lecture video summarization via slide classification and text analysis; inspired our CNN-based extraction approach
+- [summarize](https://github.com/steipete/summarize) — reference for multi-modal content summarization pipelines
+
 ## License
 
 [AGPL-3.0](LICENSE)
