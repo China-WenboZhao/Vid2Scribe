@@ -45,7 +45,7 @@ bundle_tools() {
                 ;;
         esac
         unzip -o "$ffmpeg_cache/ffmpeg.zip" -d "$ffmpeg_cache" > /dev/null
-        rm -f "$ffmpeg_cache/ffmpeg.zip" "$ffmpeg_cache/__MACOSX" -rf
+        rm -f "$ffmpeg_cache/ffmpeg.zip" && rm -rf "$ffmpeg_cache/__MACOSX"
     fi
     cp "$ffmpeg_cache/ffmpeg" "$BINARIES_DIR/ffmpeg-${triple}"
     chmod +x "$BINARIES_DIR/ffmpeg-${triple}"
@@ -63,7 +63,7 @@ bundle_tools() {
                 ;;
         esac
         unzip -o "$ffmpeg_cache/ffprobe.zip" -d "$ffmpeg_cache" > /dev/null
-        rm -f "$ffmpeg_cache/ffprobe.zip" "$ffmpeg_cache/__MACOSX" -rf
+        rm -f "$ffmpeg_cache/ffprobe.zip" && rm -rf "$ffmpeg_cache/__MACOSX"
     fi
     cp "$ffmpeg_cache/ffprobe" "$BINARIES_DIR/ffprobe-${triple}"
     chmod +x "$BINARIES_DIR/ffprobe-${triple}"
