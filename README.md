@@ -95,6 +95,7 @@ Open **Settings** to configure:
 | Setting | Description |
 |---------|-------------|
 | AI Backend | **CLI-based:** Claude Code, Codex (no API key needed) — **API-based:** Anthropic API, OpenAI API (requires your API key) |
+| Notes Mode | Basic (single-pass) or Advanced (two-pass with LLM-powered slide content extraction) |
 | Export Format | Markdown or PDF |
 | Browser for Cookies | Chrome or Firefox (for authenticated video downloads) |
 
