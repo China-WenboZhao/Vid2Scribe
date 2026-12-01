@@ -8,6 +8,7 @@
     "dialog:default",
     "shell:default",
     "updater:default",
+    "process:allow-restart",
     "fs:default",
     "fs:allow-read-file",
     "fs:allow-write-file",
