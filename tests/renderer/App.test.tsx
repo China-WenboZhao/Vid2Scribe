@@ -38,6 +38,9 @@ vi.mock('../../src/renderer/components/SettingsModal/SettingsModal', () => ({
     isOpen ? <div data-testid="settings-modal"><button onClick={onClose}>Close</button></div> : null,
 }))
 
+vi.mock('../../src/renderer/lib/updater', () => ({ checkForUpdates: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('../../src/renderer/lib/ytdlpUpdater', () => ({ promptYtdlpUpdate: vi.fn().mockResolvedValue(undefined) }))
+
 const makeJob = (): Job => ({
   id: 'job-1', url: 'https://youtube.com/watch?v=abc', title: 'Test Job',
   state: 'running', currentStage: 'extract', completedStages: ['download'],
@@ -117,6 +120,15 @@ describe('App', () => {
     // Fire non-progress event - should trigger getJobs
     act(() => { callback({ type: 'done' }) })
     expect(window.vid2scribe.getJobs).toHaveBeenCalled()
+  })
+
+  it('prompts for yt-dlp update after the app update check', async () => {
+    const { checkForUpdates } = await import('../../src/renderer/lib/updater')
+    const { promptYtdlpUpdate } = await import('../../src/renderer/lib/ytdlpUpdater')
+    render(<App />)
+    await waitFor(() => expect(promptYtdlpUpdate).toHaveBeenCalled())
+    expect(vi.mocked(checkForUpdates).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(promptYtdlpUpdate).mock.invocationCallOrder[0])
   })
 
   it('drag handle changes background on hover', async () => {
