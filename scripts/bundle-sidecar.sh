@@ -29,45 +29,52 @@ bundle_tools() {
     mkdir -p "$BINARIES_DIR"
 
     # ffmpeg + ffprobe (static builds, zero external dependencies)
-    # ARM64 from osxexperts.net, x86_64 from evermeet.cx
+    # ARM64: martin-riedl.de (pinned version + SHA-256), x86_64: evermeet.cx
     local ffmpeg_cache="/tmp/ffmpeg-static-cache/${triple}"
     mkdir -p "$ffmpeg_cache"
 
-    if [ ! -f "$ffmpeg_cache/ffmpeg" ]; then
-        case "$triple" in
-            aarch64-apple-darwin)
-                echo "    Downloading static ffmpeg (arm64) from osxexperts.net..."
-                curl -sL "https://www.osxexperts.net/ffmpeg81arm.zip" -o "$ffmpeg_cache/ffmpeg.zip"
-                ;;
-            x86_64-apple-darwin)
-                echo "    Downloading static ffmpeg (x86_64) from evermeet.cx..."
-                curl -sL "https://evermeet.cx/ffmpeg/get/zip" -o "$ffmpeg_cache/ffmpeg.zip"
-                ;;
-        esac
-        unzip -o "$ffmpeg_cache/ffmpeg.zip" -d "$ffmpeg_cache" > /dev/null
-        rm -f "$ffmpeg_cache/ffmpeg.zip" && rm -rf "$ffmpeg_cache/__MACOSX"
-    fi
-    cp "$ffmpeg_cache/ffmpeg" "$BINARIES_DIR/ffmpeg-${triple}"
-    chmod +x "$BINARIES_DIR/ffmpeg-${triple}"
-    echo "    Static:  ffmpeg-${triple} ($(du -h "$BINARIES_DIR/ffmpeg-${triple}" | cut -f1))"
-
-    if [ ! -f "$ffmpeg_cache/ffprobe" ]; then
-        case "$triple" in
-            aarch64-apple-darwin)
-                echo "    Downloading static ffprobe (arm64) from osxexperts.net..."
-                curl -sL "https://www.osxexperts.net/ffprobe81arm.zip" -o "$ffmpeg_cache/ffprobe.zip"
-                ;;
-            x86_64-apple-darwin)
-                echo "    Downloading static ffprobe (x86_64) from evermeet.cx..."
-                curl -sL "https://evermeet.cx/ffmpeg/get/ffprobe/zip" -o "$ffmpeg_cache/ffprobe.zip"
-                ;;
-        esac
-        unzip -o "$ffmpeg_cache/ffprobe.zip" -d "$ffmpeg_cache" > /dev/null
-        rm -f "$ffmpeg_cache/ffprobe.zip" && rm -rf "$ffmpeg_cache/__MACOSX"
-    fi
-    cp "$ffmpeg_cache/ffprobe" "$BINARIES_DIR/ffprobe-${triple}"
-    chmod +x "$BINARIES_DIR/ffprobe-${triple}"
-    echo "    Static:  ffprobe-${triple} ($(du -h "$BINARIES_DIR/ffprobe-${triple}" | cut -f1))"
+    local arm_base="https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1"
+    local tool url sha
+    for tool in ffmpeg ffprobe; do
+        if [ ! -f "$ffmpeg_cache/$tool" ]; then
+            sha=""
+            case "$triple" in
+                aarch64-apple-darwin)
+                    url="$arm_base/$tool.zip"
+                    case "$tool" in
+                        ffmpeg)  sha="1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1" ;;
+                        ffprobe) sha="6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd" ;;
+                    esac
+                    ;;
+                x86_64-apple-darwin)
+                    if [ "$tool" = ffmpeg ]; then
+                        url="https://evermeet.cx/ffmpeg/get/zip"
+                    else
+                        url="https://evermeet.cx/ffmpeg/get/ffprobe/zip"
+                    fi
+                    ;;
+            esac
+            echo "    Downloading static $tool from $url..."
+            # -f: fail on HTTP errors instead of saving the error page as a zip
+            if ! curl -fsSL "$url" -o "$ffmpeg_cache/$tool.zip"; then
+                echo "ERROR: Failed to download $tool from $url" >&2
+                rm -f "$ffmpeg_cache/$tool.zip"
+                exit 1
+            fi
+            if [ -n "$sha" ]; then
+                if ! echo "$sha  $ffmpeg_cache/$tool.zip" | shasum -a 256 -c - > /dev/null; then
+                    echo "ERROR: SHA-256 mismatch for $tool.zip (expected $sha)" >&2
+                    rm -f "$ffmpeg_cache/$tool.zip"
+                    exit 1
+                fi
+            fi
+            unzip -o "$ffmpeg_cache/$tool.zip" -d "$ffmpeg_cache" > /dev/null
+            rm -f "$ffmpeg_cache/$tool.zip" && rm -rf "$ffmpeg_cache/__MACOSX"
+        fi
+        cp "$ffmpeg_cache/$tool" "$BINARIES_DIR/$tool-${triple}"
+        chmod +x "$BINARIES_DIR/$tool-${triple}"
+        echo "    Static:  $tool-${triple} ($(du -h "$BINARIES_DIR/$tool-${triple}" | cut -f1))"
+    done
 
     # whisper-cli (speech-to-text, statically linked with Metal)
     local whisper_static="/tmp/whisper.cpp/build/bin/whisper-cli"
@@ -119,6 +126,11 @@ build_sidecar() {
     # Ensure PyInstaller is installed
     pip install pyinstaller --quiet 2>/dev/null || pip install pyinstaller
 
+    # Always bundle the newest yt-dlp + solver scripts: YouTube changes its
+    # player JS frequently and older yt-dlp builds fail the n-challenge.
+    pip install --upgrade "yt-dlp[default]" yt-dlp-ejs
+    echo "    yt-dlp $(python -c 'import yt_dlp.version as v; print(v.__version__)')"
+
     pyinstaller \
         --onefile \
         --name "sidecar-${triple}" \
@@ -144,6 +156,7 @@ build_sidecar() {
         --exclude-module=llvmlite \
         --collect-submodules=onnxruntime \
         --collect-submodules=curl_cffi \
+        --collect-all=yt_dlp_ejs \
         "$REPO_ROOT/sidecar.py"
 
     mkdir -p "$BINARIES_DIR"
