@@ -583,3 +583,66 @@ class TestHandleStartNoWorkDir:
         error_events = [e for e in events if e.get("type") == "error"]
         assert len(error_events) == 1
         assert "workDir" in error_events[0]["message"]
+
+
+class TestYtdlpOverride:
+    def test_env_override_inserted(self, tmp_path, monkeypatch):
+        from sidecar import use_ytdlp_override
+        (tmp_path / "yt_dlp").mkdir()
+        monkeypatch.setenv("YTDLP_OVERRIDE_DIR", str(tmp_path))
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        assert use_ytdlp_override() == str(tmp_path)
+        assert sys.path[0] == str(tmp_path)
+
+    def test_current_dir_used_when_no_env(self, tmp_path, monkeypatch):
+        from sidecar import use_ytdlp_override
+        (tmp_path / "yt_dlp").mkdir()
+        monkeypatch.delenv("YTDLP_OVERRIDE_DIR", raising=False)
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        with patch("engine.ytdlp_updater.current_dir", return_value=tmp_path):
+            assert use_ytdlp_override() == str(tmp_path)
+
+    def test_invalid_override_ignored(self, tmp_path, monkeypatch):
+        from sidecar import use_ytdlp_override
+        monkeypatch.setenv("YTDLP_OVERRIDE_DIR", str(tmp_path))  # no yt_dlp/ inside
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        before = list(sys.path)
+        assert use_ytdlp_override() is None
+        assert sys.path == before
+
+    def test_no_override(self, monkeypatch):
+        from sidecar import use_ytdlp_override
+        monkeypatch.delenv("YTDLP_OVERRIDE_DIR", raising=False)
+        with patch("engine.ytdlp_updater.current_dir", return_value=None):
+            assert use_ytdlp_override() is None
+
+
+class TestYtdlpUpdateCommands:
+    def _run(self, cmd: dict) -> list[dict]:
+        events: list[dict] = []
+        with patch("sidecar.emit", side_effect=lambda e: events.append(e)):
+            main(stdin=io.StringIO(json.dumps(cmd) + "\n"))
+            time.sleep(0.3)
+        return events
+
+    def test_check_emits_available(self):
+        with patch("engine.ytdlp_updater.check", return_value={"current": "1.1", "latest": "1.2"}):
+            events = self._run({"type": "check_ytdlp_update"})
+        assert events == [{"type": "ytdlp_update_available", "current": "1.1", "latest": "1.2"}]
+
+    def test_check_up_to_date_emits_nothing(self):
+        with patch("engine.ytdlp_updater.check", return_value=None):
+            events = self._run({"type": "check_ytdlp_update"})
+        assert events == []
+
+    def test_install_success(self):
+        with patch("engine.ytdlp_updater.install", return_value="1.2") as inst:
+            events = self._run({"type": "install_ytdlp_update", "version": "1.2"})
+        inst.assert_called_once_with("1.2")
+        assert events == [{"type": "ytdlp_update_result", "ok": True, "version": "1.2", "error": ""}]
+
+    def test_install_failure(self):
+        with patch("engine.ytdlp_updater.install", side_effect=RuntimeError("SHA-256 mismatch")):
+            events = self._run({"type": "install_ytdlp_update", "version": "1.2"})
+        assert events == [{"type": "ytdlp_update_result", "ok": False, "version": "1.2",
+                           "error": "SHA-256 mismatch"}]

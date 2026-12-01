@@ -226,6 +226,19 @@ def _maybe_wipe(job_id: str, stop_events: dict, stop_event: threading.Event, del
         _shutil.rmtree(wipe, ignore_errors=True)
 
 
+def use_ytdlp_override() -> str | None:
+    """Put a user-installed yt-dlp ahead of the bundled one on sys.path."""
+    override = os.environ.get("YTDLP_OVERRIDE_DIR")
+    if not override:
+        from engine.ytdlp_updater import current_dir
+        d = current_dir()
+        override = str(d) if d else None
+    if override and os.path.isdir(os.path.join(override, "yt_dlp")):
+        sys.path.insert(0, override)
+        return override
+    return None
+
+
 def main(stdin: IO[str] = sys.stdin) -> None:
     stop_events: dict[str, threading.Event] = {}
     delete_dirs: dict[str, str] = {}  # jobId -> workDir pending rmtree on thread exit
@@ -270,6 +283,23 @@ def main(stdin: IO[str] = sys.stdin) -> None:
                 except Exception:
                     pass
             threading.Thread(target=_fetch, daemon=True).start()
+        elif t == "check_ytdlp_update":
+            def _check():
+                from engine import ytdlp_updater
+                info = ytdlp_updater.check()
+                if info:
+                    emit({"type": "ytdlp_update_available", **info})
+            threading.Thread(target=_check, daemon=True).start()
+        elif t == "install_ytdlp_update":
+            version = cmd.get("version", "")
+            def _install(v=version):
+                from engine import ytdlp_updater
+                try:
+                    installed = ytdlp_updater.install(v)
+                    emit({"type": "ytdlp_update_result", "ok": True, "version": installed, "error": ""})
+                except Exception as exc:
+                    emit({"type": "ytdlp_update_result", "ok": False, "version": v, "error": str(exc)})
+            threading.Thread(target=_install, daemon=True).start()
         elif t == "pause":
             ev = stop_events.get(job_id)
             if ev:
@@ -292,6 +322,7 @@ def main(stdin: IO[str] = sys.stdin) -> None:
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--yt-dlp":
         sys.argv = ["yt-dlp"] + sys.argv[2:]
+        use_ytdlp_override()
         import yt_dlp
         yt_dlp.main()
     elif len(sys.argv) > 1 and sys.argv[1] == "--check":
