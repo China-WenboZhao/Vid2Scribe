@@ -127,6 +127,7 @@ fn main() {
             let mut env_vars = vec![
                 ("PATH".to_string(), path_env),
                 ("MODELS_DIR".to_string(), models_dir.to_string_lossy().to_string()),
+                ("YTDLP_DIR".to_string(), app_data.join("yt-dlp").to_string_lossy().to_string()),
                 ("PREFERRED_AI_BACKEND".to_string(), loaded_settings.preferred_ai_backend.clone()),
                 ("YT_DLP_COOKIES_BROWSER".to_string(), loaded_settings.browser_for_cookies.clone()),
             ];
@@ -170,6 +171,8 @@ fn main() {
             commands::check_models_ready,
             commands::download_models,
             commands::get_models_dir,
+            commands::check_ytdlp_update,
+            commands::install_ytdlp_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
