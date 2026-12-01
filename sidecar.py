@@ -242,6 +242,12 @@ def use_ytdlp_override() -> str | None:
 def main(stdin: IO[str] = sys.stdin) -> None:
     stop_events: dict[str, threading.Event] = {}
     delete_dirs: dict[str, str] = {}  # jobId -> workDir pending rmtree on thread exit
+    if getattr(sys, "frozen", False):
+        try:
+            from engine import ytdlp_updater
+            ytdlp_updater.prune_stale()
+        except Exception:
+            pass
     for raw in stdin:
         raw = raw.strip()
         if not raw:

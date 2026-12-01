@@ -30,7 +30,14 @@ bundle_tools() {
 
     # ffmpeg + ffprobe (static builds, zero external dependencies)
     # ARM64: martin-riedl.de (pinned version + SHA-256), x86_64: evermeet.cx
-    local ffmpeg_cache="/tmp/ffmpeg-static-cache/${triple}"
+    # Cache dir is pinned per source tag so a stale binary in the old cache dir
+    # is never reused when the upstream source changes.
+    local ffmpeg_tag
+    case "$triple" in
+        aarch64-apple-darwin) ffmpeg_tag="martin-riedl-1795207104_9.1" ;;
+        x86_64-apple-darwin)  ffmpeg_tag="evermeet-latest" ;;
+    esac
+    local ffmpeg_cache="/tmp/ffmpeg-static-cache/${triple}/${ffmpeg_tag}"
     mkdir -p "$ffmpeg_cache"
 
     local arm_base="https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1"
@@ -123,8 +130,10 @@ build_sidecar() {
         source "$REPO_ROOT/.venv/bin/activate"
     fi
 
-    # Ensure PyInstaller is installed
-    pip install pyinstaller --quiet 2>/dev/null || pip install pyinstaller
+    # Ensure PyInstaller is installed.
+    # Minimum version 6 required: the yt-dlp override relies on PyInstaller 6
+    # sys.path precedence to load the user-installed yt-dlp ahead of the bundle.
+    pip install "pyinstaller>=6" --quiet 2>/dev/null || pip install "pyinstaller>=6"
 
     # Always bundle the newest yt-dlp + solver scripts: YouTube changes its
     # player JS frequently and older yt-dlp builds fail the n-challenge.

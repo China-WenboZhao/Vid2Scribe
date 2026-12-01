@@ -62,14 +62,44 @@ def _override_version(d: Path) -> str | None:
     return m.group(1) if m else None
 
 
+def bundled_version() -> str:
+    import yt_dlp.version
+    return yt_dlp.version.__version__
+
+
+def prune_stale() -> bool:
+    """Remove the override if it is not newer than the bundled yt-dlp.
+
+    Returns True if the override was removed, False otherwise.
+    Never raises.
+    """
+    try:
+        d = current_dir()
+        if d is None:
+            return False
+        ov = _override_version(d)
+        if ov is not None and is_newer(ov, bundled_version()):
+            return False
+        # Stale (or unreadable): remove pointer and version dir.
+        root = root_dir()
+        if root is not None:
+            try:
+                (root / "current").unlink(missing_ok=True)
+            except Exception:
+                pass
+        shutil.rmtree(d, ignore_errors=True)
+        return True
+    except Exception:
+        return False
+
+
 def active_version() -> str:
     d = current_dir()
     if d is not None:
         v = _override_version(d)
-        if v:
+        if v and is_newer(v, bundled_version()):
             return v
-    import yt_dlp.version
-    return yt_dlp.version.__version__
+    return bundled_version()
 
 
 def _get_json(url: str) -> dict:
@@ -148,6 +178,18 @@ def _smoke_test(d: Path, version: str) -> None:
     if not ok:
         detail = (got or (out.stderr or "").strip())[-300:]
         raise RuntimeError(f"New yt-dlp failed self-test: {detail}")
+    # Second check: impersonate Chrome via curl_cffi.  A new yt-dlp that needs
+    # a newer curl_cffi than the bundle has passes --version but breaks downloads.
+    imp = subprocess.run([sys.executable, "--yt-dlp", "--list-impersonate-targets"],
+                         env=env, capture_output=True, text=True, timeout=60)
+    if imp.returncode != 0:
+        raise RuntimeError("New yt-dlp cannot impersonate Chrome (curl_cffi incompatible)")
+    chrome_ok = any(
+        line.strip().lower().startswith("chrome") and "(unavailable)" not in line.lower()
+        for line in imp.stdout.splitlines()
+    )
+    if not chrome_ok:
+        raise RuntimeError("New yt-dlp cannot impersonate Chrome (curl_cffi incompatible)")
 
 
 def _write_current(root: Path, name: str) -> None:
@@ -158,6 +200,8 @@ def _write_current(root: Path, name: str) -> None:
 
 def install(version: str) -> str:
     """Install yt-dlp `version` (+ matching yt-dlp-ejs) and make it active."""
+    if not getattr(sys, "frozen", False):
+        raise RuntimeError("yt-dlp updates are only supported in the packaged app")
     root = root_dir()
     if root is None:
         raise RuntimeError("YTDLP_DIR is not set")

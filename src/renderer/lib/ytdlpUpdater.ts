@@ -44,8 +44,11 @@ export async function promptYtdlpUpdate(
       'ytdlp_update_result', () => window.vid2scribe.installYtdlpUpdate(avail.latest), installTimeoutMs)
     if (result?.ok) {
       await message(`yt-dlp updated to ${result.version}.`, { title: 'yt-dlp Updated', kind: 'info' })
+    } else if (result === null) {
+      await message('yt-dlp update is still running in the background. Restart Vid2Scribe in a few minutes.',
+        { title: 'yt-dlp Update', kind: 'info' })
     } else {
-      await message(`yt-dlp update failed: ${result ? result.error : 'timed out'}`,
+      await message(`yt-dlp update failed: ${result.error}`,
         { title: 'yt-dlp Update Failed', kind: 'error' })
     }
   } catch {

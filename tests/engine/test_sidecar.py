@@ -601,6 +601,7 @@ class TestYtdlpOverride:
         monkeypatch.setattr(sys, "path", list(sys.path))
         with patch("engine.ytdlp_updater.current_dir", return_value=tmp_path):
             assert use_ytdlp_override() == str(tmp_path)
+        assert sys.path[0] == str(tmp_path)
 
     def test_invalid_override_ignored(self, tmp_path, monkeypatch):
         from sidecar import use_ytdlp_override
@@ -615,6 +616,20 @@ class TestYtdlpOverride:
         monkeypatch.delenv("YTDLP_OVERRIDE_DIR", raising=False)
         with patch("engine.ytdlp_updater.current_dir", return_value=None):
             assert use_ytdlp_override() is None
+
+
+class TestMainPruneStale:
+    def test_calls_prune_stale_when_frozen(self):
+        with patch.object(sys, "frozen", True, create=True), \
+             patch("engine.ytdlp_updater.prune_stale") as mock_prune:
+            main(stdin=io.StringIO(""))
+        mock_prune.assert_called_once()
+
+    def test_does_not_call_prune_stale_when_not_frozen(self):
+        with patch.object(sys, "frozen", False, create=True), \
+             patch("engine.ytdlp_updater.prune_stale") as mock_prune:
+            main(stdin=io.StringIO(""))
+        mock_prune.assert_not_called()
 
 
 class TestYtdlpUpdateCommands:

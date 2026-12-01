@@ -82,13 +82,16 @@ describe('promptYtdlpUpdate', () => {
     expect(vi.mocked(message).mock.calls[0][0]).toBe('yt-dlp update failed: SHA-256 mismatch')
   })
 
-  it('reports timeout when install never answers', async () => {
+  it('shows background-running message when install times out', async () => {
     vi.mocked(window.vid2scribe.checkYtdlpUpdate).mockImplementation(async () => {
       emit({ type: 'ytdlp_update_available', current: '1', latest: '2' })
     })
     vi.mocked(ask).mockResolvedValue(true)
     await promptYtdlpUpdate(fast)
-    expect(vi.mocked(message).mock.calls[0][0]).toBe('yt-dlp update failed: timed out')
+    expect(vi.mocked(message).mock.calls[0][0]).toBe(
+      'yt-dlp update is still running in the background. Restart Vid2Scribe in a few minutes.',
+    )
+    expect(vi.mocked(message).mock.calls[0][1]).toMatchObject({ title: 'yt-dlp Update', kind: 'info' })
   })
 
   it('swallows errors from the bridge', async () => {

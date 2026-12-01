@@ -94,11 +94,24 @@ class TestDirs:
             assert u.current_dir() is None
 
 
+class TestBundledVersion:
+    def test_returns_yt_dlp_version(self):
+        import yt_dlp.version
+        assert u.bundled_version() == yt_dlp.version.__version__
+
+
 class TestActiveVersion:
-    def test_uses_override(self, tmp_path):
+    def test_uses_override_when_newer(self, tmp_path):
         _make_override(tmp_path, "2026.12.5", "2026.12.05")
-        with mock_env(YTDLP_DIR=str(tmp_path)):
+        with mock_env(YTDLP_DIR=str(tmp_path)), \
+             patch.object(u, "bundled_version", return_value="2025.11.01"):
             assert u.active_version() == "2026.12.05"
+
+    def test_returns_bundled_when_override_older(self, tmp_path):
+        _make_override(tmp_path, "2024.1.1", "2024.01.01")
+        with mock_env(YTDLP_DIR=str(tmp_path)), \
+             patch.object(u, "bundled_version", return_value="2026.11.01"):
+            assert u.active_version() == "2026.11.01"
 
     def test_falls_back_to_bundled(self, tmp_path):
         import yt_dlp.version
@@ -111,6 +124,51 @@ class TestActiveVersion:
         import yt_dlp.version
         with mock_env(YTDLP_DIR=str(tmp_path)):
             assert u.active_version() == yt_dlp.version.__version__
+
+
+class TestPruneStale:
+    def test_removes_when_override_equals_bundled(self, tmp_path):
+        _make_override(tmp_path, "2026.11.01", "2026.11.01")
+        with mock_env(YTDLP_DIR=str(tmp_path)), \
+             patch.object(u, "bundled_version", return_value="2026.11.01"):
+            assert u.prune_stale() is True
+        assert not (tmp_path / "current").exists()
+        assert not (tmp_path / "2026.11.01").exists()
+
+    def test_removes_when_override_older_than_bundled(self, tmp_path):
+        _make_override(tmp_path, "2026.10.01", "2026.10.01")
+        with mock_env(YTDLP_DIR=str(tmp_path)), \
+             patch.object(u, "bundled_version", return_value="2026.11.01"):
+            assert u.prune_stale() is True
+        assert not (tmp_path / "current").exists()
+        assert not (tmp_path / "2026.10.01").exists()
+
+    def test_removes_when_override_version_unreadable(self, tmp_path):
+        d = _make_override(tmp_path, "2026.12.5", "2026.12.05")
+        (d / "yt_dlp" / "version.py").write_text("nothing here\n")
+        with mock_env(YTDLP_DIR=str(tmp_path)), \
+             patch.object(u, "bundled_version", return_value="2026.11.01"):
+            assert u.prune_stale() is True
+        assert not (tmp_path / "current").exists()
+
+    def test_keeps_when_override_newer(self, tmp_path):
+        _make_override(tmp_path, "2026.12.5", "2026.12.05")
+        with mock_env(YTDLP_DIR=str(tmp_path)), \
+             patch.object(u, "bundled_version", return_value="2026.11.01"):
+            assert u.prune_stale() is False
+        assert (tmp_path / "current").exists()
+        assert (tmp_path / "2026.12.5").exists()
+
+    def test_returns_false_with_no_override(self, tmp_path):
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            assert u.prune_stale() is False
+
+    def test_returns_false_when_bundled_version_raises(self, tmp_path):
+        _make_override(tmp_path, "2026.12.5", "2026.12.05")
+        with mock_env(YTDLP_DIR=str(tmp_path)), \
+             patch.object(u, "bundled_version", side_effect=RuntimeError("import failed")):
+            result = u.prune_stale()
+        assert result is False  # must not raise
 
 
 class TestCheck:
@@ -218,13 +276,70 @@ def smoke_ok(monkeypatch):
 
     def run(cmd, env=None, capture_output=None, text=None, timeout=None):
         calls.append((cmd, env))
-        return subprocess.CompletedProcess(cmd, 0, stdout="2026.12.05\n", stderr="")
+        if cmd[-1] == "--version":
+            return subprocess.CompletedProcess(cmd, 0, stdout="2026.12.05\n", stderr="")
+        elif cmd[-1] == "--list-impersonate-targets":
+            return subprocess.CompletedProcess(
+                cmd, 0,
+                stdout="Chrome-133      Macos-15     curl_cffi\nfirefox-135  Windows-10   curl_cffi\n",
+                stderr="",
+            )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
     monkeypatch.setattr(u.subprocess, "run", run)
     return calls
 
 
+@pytest.fixture
+def frozen(monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+
+
+@pytest.mark.usefixtures("frozen")
 class TestInstall:
+    def test_not_frozen_raises(self, tmp_path):
+        with mock_env(YTDLP_DIR=str(tmp_path)), \
+             patch.object(sys, "frozen", False, create=True):
+            with pytest.raises(RuntimeError, match="packaged app"):
+                u.install("2026.12.5")
+
+    def test_smoke_test_impersonate_unavailable(self, tmp_path, pypi, monkeypatch):
+        """Chrome lines only appear as unavailable → raises, current unchanged, no version dir."""
+        (tmp_path / "current").write_text("old")
+
+        def run(cmd, env=None, capture_output=None, text=None, timeout=None):
+            if cmd[-1] == "--version":
+                return subprocess.CompletedProcess(cmd, 0, stdout="2026.12.05\n", stderr="")
+            elif cmd[-1] == "--list-impersonate-targets":
+                return subprocess.CompletedProcess(
+                    cmd, 0,
+                    stdout="Chrome    -    curl_cffi (unavailable)\nfirefox-135  Windows-10   curl_cffi\n",
+                    stderr="",
+                )
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        monkeypatch.setattr(u.subprocess, "run", run)
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="impersonate Chrome"):
+                u.install("2026.12.5")
+        assert (tmp_path / "current").read_text() == "old"
+        assert not (tmp_path / "2026.12.5").exists()
+        assert not (tmp_path / "2026.12.5.tmp").exists()
+
+    def test_smoke_test_impersonate_nonzero_exit(self, tmp_path, pypi, monkeypatch):
+        """Impersonate command exits non-zero → raises."""
+        def run(cmd, env=None, capture_output=None, text=None, timeout=None):
+            if cmd[-1] == "--version":
+                return subprocess.CompletedProcess(cmd, 0, stdout="2026.12.05\n", stderr="")
+            elif cmd[-1] == "--list-impersonate-targets":
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="curl_cffi not found")
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        monkeypatch.setattr(u.subprocess, "run", run)
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="impersonate Chrome"):
+                u.install("2026.12.5")
+
     def test_happy_path(self, tmp_path, pypi, smoke_ok):
         with mock_env(YTDLP_DIR=str(tmp_path)):
             assert u.install("2026.12.5") == "2026.12.5"
