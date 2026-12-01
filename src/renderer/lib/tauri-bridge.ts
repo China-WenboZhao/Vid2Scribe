@@ -46,6 +46,9 @@ const bridge = {
   downloadModels: () => invoke('download_models'),
   getModelsDir: () => invoke<string>('get_models_dir'),
 
+  checkYtdlpUpdate: () => invoke<void>('check_ytdlp_update'),
+  installYtdlpUpdate: (version: string) => invoke<void>('install_ytdlp_update', { version }),
+
   onJobEvent: (cb: (event: unknown) => void) => {
     const unlisten = listen('job-event', (e) => {
       cb(e.payload)

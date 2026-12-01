@@ -20,6 +20,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let app_data = app.path().app_data_dir().expect("No app data dir");
             std::fs::create_dir_all(&app_data).ok();
@@ -127,6 +128,7 @@ fn main() {
             let mut env_vars = vec![
                 ("PATH".to_string(), path_env),
                 ("MODELS_DIR".to_string(), models_dir.to_string_lossy().to_string()),
+                ("YTDLP_DIR".to_string(), app_data.join("yt-dlp").to_string_lossy().to_string()),
                 ("PREFERRED_AI_BACKEND".to_string(), loaded_settings.preferred_ai_backend.clone()),
                 ("YT_DLP_COOKIES_BROWSER".to_string(), loaded_settings.browser_for_cookies.clone()),
             ];
@@ -170,6 +172,8 @@ fn main() {
             commands::check_models_ready,
             commands::download_models,
             commands::get_models_dir,
+            commands::check_ytdlp_update,
+            commands::install_ytdlp_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

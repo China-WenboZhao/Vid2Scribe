@@ -41,7 +41,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller
+          pip install "pyinstaller>=6"
           pip install -r requirements.txt || true
 
       - name: Install system dependencies
@@ -66,7 +66,12 @@ jobs:
         run: |
           APP_TAR="Vid2Scribe_${VERSION}_mac_arm64.app.tar.gz"
           tar -czf "$APP_TAR" -C "src-tauri/target/aarch64-apple-darwin/release/bundle/macos" "Vid2Scribe.app"
-          SIG=$(npx @tauri-apps/cli signer sign "$APP_TAR" --private-key-path <(echo "$TAURI_SIGNING_PRIVATE_KEY") --password "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" 2>&1 | tail -1)
+          # Key comes from the job-level TAURI_SIGNING_PRIVATE_KEY env var; passing
+          # --private-key-path as well makes the CLI exit with a conflict error
+          npx @tauri-apps/cli signer sign "$APP_TAR" --password "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
+          # The signer writes the signature to <file>.sig; its stdout is human-readable text
+          SIG=$(cat "$APP_TAR.sig")
+          if [ -z "$SIG" ]; then echo "Empty updater signature" >&2; exit 1; fi
           echo "APP_TAR=$APP_TAR" >> "$GITHUB_ENV"
           echo "SIG=$SIG" >> "$GITHUB_ENV"
 

@@ -746,6 +746,24 @@ pub fn open_external(url: String) -> Result<(), String> {
     open::that(&url).map_err(|e| e.to_string())
 }
 
+// --- yt-dlp Update Commands ---
+
+#[tauri::command]
+pub async fn check_ytdlp_update(state: State<'_, AppState>) -> Result<(), String> {
+    let sidecar = state.sidecar.lock().await;
+    let s = sidecar.as_ref().ok_or("Sidecar not running")?;
+    s.send(&ytdlp_check_cmd()).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn install_ytdlp_update(version: String, state: State<'_, AppState>) -> Result<(), String> {
+    let sidecar = state.sidecar.lock().await;
+    let s = sidecar.as_ref().ok_or("Sidecar not running")?;
+    s.send(&ytdlp_install_cmd(&version)).await;
+    Ok(())
+}
+
 // --- Event Processing ---
 
 /// Core event processing logic shared between the Tauri command and the event loop.
@@ -897,6 +915,14 @@ fn next_stage(current: &str) -> Option<String> {
     let order = ["download", "extract", "review", "transcribe", "generate"];
     let pos = order.iter().position(|&s| s == current)?;
     order.get(pos + 1).map(|s| s.to_string())
+}
+
+fn ytdlp_check_cmd() -> Value {
+    json!({"type": "check_ytdlp_update"})
+}
+
+fn ytdlp_install_cmd(version: &str) -> Value {
+    json!({"type": "install_ytdlp_update", "version": version})
 }
 
 // --- Helpers ---
@@ -1176,5 +1202,18 @@ mod tests {
         }
 
         fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_ytdlp_check_cmd() {
+        assert_eq!(ytdlp_check_cmd(), json!({"type": "check_ytdlp_update"}));
+    }
+
+    #[test]
+    fn test_ytdlp_install_cmd() {
+        assert_eq!(
+            ytdlp_install_cmd("2026.12.5"),
+            json!({"type": "install_ytdlp_update", "version": "2026.12.5"})
+        );
     }
 }

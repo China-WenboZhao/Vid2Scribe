@@ -15,7 +15,8 @@ Pillow>=10.0
 numpy>=1.24
 
 # Video download
-yt-dlp>=2024.1.1
+yt-dlp[default]>=2026.11.23   # YouTube breaks old versions often — bundle-sidecar.sh upgrades to latest
+yt-dlp-ejs>=0.8.0            # JS n-challenge solver scripts used by yt-dlp
 curl_cffi>=0.10     # TLS impersonation for anti-bot bypass (Bilibili, etc.)
 
 # OCR
