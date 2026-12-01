@@ -269,6 +269,7 @@ class TestInstall:
         with mock_env(YTDLP_DIR=str(tmp_path)):
             with pytest.raises(RuntimeError, match="2026.11.23"):
                 u.install("2026.12.5")
+        assert not (tmp_path / "2026.12.5.tmp").exists()
 
     def test_rejects_path_traversal(self, tmp_path, pypi, smoke_ok):
         evil = _wheel_bytes({"../evil.py": "x"})
@@ -321,3 +322,33 @@ class TestInstall:
         with mock_env(YTDLP_DIR=str(tmp_path)):
             u.install("2026.12.5")
         assert not (tmp_path / "2026.12.5" / "junk").exists()
+
+    def test_write_current_failure_cleans_up(self, tmp_path, pypi, monkeypatch, smoke_ok):
+        (tmp_path / "current").write_text("old")
+
+        def raise_oserror(*a, **k):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(u, "_write_current", raise_oserror)
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(OSError, match="disk full"):
+                u.install("2026.12.5")
+
+        assert not (tmp_path / "2026.12.5").exists()
+        assert not (tmp_path / "2026.12.5.tmp").exists()
+        assert (tmp_path / "current").read_text() == "old"
+
+    def test_get_json_rejects_http(self):
+        with pytest.raises(RuntimeError, match="non-HTTPS"):
+            u._get_json("http://pypi.org/x")
+
+    def test_install_rejects_http_wheel_url(self, tmp_path, pypi, monkeypatch):
+        meta = pypi["json"]["https://pypi.org/pypi/yt-dlp/2026.12.5/json"]
+        for f in meta["urls"]:
+            if f.get("packagetype") == "bdist_wheel":
+                f["url"] = "http://files/yt_dlp-2026.12.5-py3-none-any.whl"
+
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="non-HTTPS"):
+                u.install("2026.12.5")
+        assert not (tmp_path / "2026.12.5").exists()

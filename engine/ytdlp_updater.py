@@ -73,6 +73,7 @@ def active_version() -> str:
 
 
 def _get_json(url: str) -> dict:
+    _require_https(url)
     with urllib.request.urlopen(url, timeout=TIMEOUT) as resp:
         return json.loads(resp.read())
 
@@ -95,6 +96,11 @@ _EJS_PIN_RE = re.compile(r"^yt-dlp-ejs\s*==\s*([0-9][0-9.]*)")
 _VALID_VERSION_RE = re.compile(r"^[0-9]+(\.[0-9]+)*$")
 
 
+def _require_https(url: str) -> None:
+    if not url.startswith("https://"):
+        raise RuntimeError(f"Refusing non-HTTPS URL: {url}")
+
+
 def _pick_wheel(meta: dict) -> tuple[str, str]:
     for f in meta.get("urls", []):
         if f.get("packagetype") == "bdist_wheel" and f["filename"].endswith("-py3-none-any.whl"):
@@ -111,6 +117,7 @@ def _ejs_pin(requires_dist: list[str] | None) -> str | None:
 
 
 def _download(url: str, sha256: str, dest: Path) -> None:
+    _require_https(url)
     h = hashlib.sha256()
     with urllib.request.urlopen(url, timeout=TIMEOUT) as resp, open(dest, "wb") as out:
         while chunk := resp.read(1 << 16):
@@ -177,7 +184,11 @@ def install(version: str) -> str:
         _smoke_test(tmp, version)
         shutil.rmtree(final, ignore_errors=True)
         tmp.rename(final)
-        _write_current(root, version)
+        try:
+            _write_current(root, version)
+        except Exception:
+            shutil.rmtree(final, ignore_errors=True)
+            raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
