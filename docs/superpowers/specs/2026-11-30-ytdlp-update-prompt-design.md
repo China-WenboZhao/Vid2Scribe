@@ -24,16 +24,19 @@ nothing — they will ask again on the next launch.
 
 ## User flow
 
-1. App launches. Frontend mounts and calls `check_ytdlp_update`.
-2. If a newer version exists, a modal appears:
-   > **yt-dlp update available**
-   > A newer version of yt-dlp (2026.12.05) is available. Video sites change
-   > often — updating keeps downloads working. Update now?
-   > [Not now] [Update]
-3. **Not now** → modal closes. Nothing changes.
-4. **Update** → modal shows "Updating…", then either "Updated to 2026.12.05"
-   (with an OK button) or "Update failed: <reason>" (with an OK button).
-5. If the check fails (offline, PyPI error, dev mode), nothing is shown.
+1. App launches. After the existing app-update check finishes, the frontend
+   calls `checkYtdlpUpdate()`.
+2. If a newer version exists, a native dialog appears. It uses the same
+   `@tauri-apps/plugin-dialog` `ask()` as the app updater in `lib/updater.ts`:
+   > **yt-dlp Update Available**
+   > A newer version of yt-dlp (2026.12.5) is available. Video sites change
+   > often, and updating keeps downloads working. Update now?
+   > [Cancel] [OK]
+3. **Cancel**: nothing changes.
+4. **OK**: install runs. Then a native `message()` dialog shows either
+   "yt-dlp updated to 2026.12.5." or "yt-dlp update failed: <reason>".
+5. If the check fails (offline, PyPI error, dev mode, no reply within 20 s),
+   nothing is shown.
 
 ## Architecture
 
@@ -57,8 +60,9 @@ Functions:
   (override if valid, else bundled `yt_dlp.version.__version__`).
 - `latest_version() -> str` — `GET https://pypi.org/pypi/yt-dlp/json`,
   return `info.version`. Timeout 10 s.
-- `is_newer(latest, current) -> bool` — compare dotted numeric versions
-  (`2026.11.23` vs `2026.12.5`); non-numeric parts → `False`.
+- `is_newer(latest, current) -> bool` — compare dotted numeric versions as
+  integer tuples. PyPI normalizes `2026.12.05` to `2026.12.5`, so compare
+  numerically, never as strings. Non-numeric parts → `False`.
 - `check() -> dict | None` — returns `{"current", "latest"}` if newer, else
   `None`. Any exception → `None`.
 - `install(version) -> str` — performs the install, returns the installed version:
@@ -70,7 +74,8 @@ Functions:
   3. Download both wheels to a temp file, verify SHA-256, extract into
      `yt-dlp/<version>.tmp/`, then rename to `yt-dlp/<version>/`.
   4. Smoke test: run `[sys.executable, "--yt-dlp", "--version"]` with env
-     `YTDLP_OVERRIDE_DIR=yt-dlp/<version>`; stdout must equal `<version>`.
+     `YTDLP_OVERRIDE_DIR=yt-dlp/<version>`; stdout must parse to the same
+     integer tuple as `<version>`.
   5. Atomically write `current` (tmp + rename).
   6. Delete other version dirs except the previously active one.
   On any failure: remove the partial dir, leave `current` untouched, raise.
@@ -91,7 +96,8 @@ if override and os.path.isdir(os.path.join(override, "yt_dlp")):
 the file or directory is missing. If nothing is installed, the bundled copy
 loads as today.
 
-A yt-dlp process already running keeps its version. New processes use the new
+Verified: in PyInstaller 6.21 onefile builds, `sys.path.insert(0, dir)` takes
+priority over the bundled copy of a package. A yt-dlp process already running keeps its version. New processes use the new
 version.
 
 ### 3. Sidecar IPC
@@ -121,12 +127,18 @@ Events (Python → Rust → frontend, forwarded as-is on `job-event`):
 
 ### 5. Frontend (`src/renderer/`)
 
-- `lib/tauri-bridge.ts`: `checkYtdlpUpdate()`, `installYtdlpUpdate(version)`.
-- `components/YtdlpUpdateModal.tsx` (new): subscribes to `job-event`, filters
-  for the two event types, and handles states `hidden | prompt | updating |
-  success | failed`.
-- `App.tsx`: render `<YtdlpUpdateModal />` and call `checkYtdlpUpdate()` once
-  on mount. The modal subscribes before the call so the event can't be missed.
+- `lib/tauri-bridge.ts`: `checkYtdlpUpdate()`, `installYtdlpUpdate(version)`
+  (invoke the Rust commands).
+- `lib/ytdlpUpdater.ts` (new): `promptYtdlpUpdate()`. It subscribes to
+  `job-event` *before* sending the check, waits for `ytdlp_update_available`
+  (20 s timeout → stop), calls `ask()`, then on OK sends the install and waits
+  for `ytdlp_update_result` (180 s timeout → treat as failure), then calls
+  `message()`. Catches all errors.
+- `components/App.tsx`: `checkForUpdates().finally(promptYtdlpUpdate)` so the
+  two prompts never overlap.
+
+No custom modal component. This reuses the native dialog pattern already used
+for app updates.
 
 ## Error handling
 
@@ -154,8 +166,8 @@ Events (Python → Rust → frontend, forwarded as-is on `job-event`):
   wheels (happy path, SHA mismatch, smoke test fail, zip path traversal, ejs pin
   parsing, cleanup of old versions); `current_dir()` missing/invalid;
   sidecar `--yt-dlp` override path insertion; IPC command dispatch.
-- **Frontend** (`tests/renderer/YtdlpUpdateModal.test.tsx`): hidden by default;
-  shows on `ytdlp_update_available`; Not now hides; Update calls bridge and
-  shows updating → success / failed.
+- **Frontend** (`tests/renderer/ytdlpUpdater.test.ts`): no event → no ask;
+  available → ask; Cancel → no install; OK → install → success / failure
+  message; timeouts; App calls it after the app-update check.
 - **Rust**: unit test for the IPC JSON builders.
 - Coverage stays >90% per CLAUDE.md.
