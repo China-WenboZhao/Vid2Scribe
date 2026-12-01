@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicholasleblanc/tauri-docs/refs/heads/next/tooling/cli/schema.json",
   "productName": "Vid2Scribe",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "com.vid2scribe.app",
   "build": {
     "frontendDist": "../out/renderer",

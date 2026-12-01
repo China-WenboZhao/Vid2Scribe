@@ -1,6 +1,6 @@
 {
   "name": "vid2scribe",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Video lecture to structured notes — powered by Tauri",
   "author": "Wenbo Zhao",
   "license": "AGPL-3.0-only",
