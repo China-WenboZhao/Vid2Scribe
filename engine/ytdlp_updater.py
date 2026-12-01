@@ -6,11 +6,16 @@ player. Newer pure-Python wheels are installed into $YTDLP_DIR/<version>/ and
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 PYPI = "https://pypi.org/pypi"
@@ -84,3 +89,100 @@ def check() -> dict | None:
     if is_newer(latest, current):
         return {"current": current, "latest": latest}
     return None
+
+
+_EJS_PIN_RE = re.compile(r"^yt-dlp-ejs\s*==\s*([0-9][0-9.]*)")
+_VALID_VERSION_RE = re.compile(r"^[0-9]+(\.[0-9]+)*$")
+
+
+def _pick_wheel(meta: dict) -> tuple[str, str]:
+    for f in meta.get("urls", []):
+        if f.get("packagetype") == "bdist_wheel" and f["filename"].endswith("-py3-none-any.whl"):
+            return f["url"], f["digests"]["sha256"]
+    raise RuntimeError("No py3-none-any wheel found on PyPI")
+
+
+def _ejs_pin(requires_dist: list[str] | None) -> str | None:
+    for req in requires_dist or []:
+        m = _EJS_PIN_RE.match(req)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _download(url: str, sha256: str, dest: Path) -> None:
+    h = hashlib.sha256()
+    with urllib.request.urlopen(url, timeout=TIMEOUT) as resp, open(dest, "wb") as out:
+        while chunk := resp.read(1 << 16):
+            h.update(chunk)
+            out.write(chunk)
+    if h.hexdigest() != sha256:
+        raise RuntimeError(f"SHA-256 mismatch for {url.rsplit('/', 1)[-1]}")
+
+
+def _safe_extract(whl: Path, target: Path) -> None:
+    with zipfile.ZipFile(whl) as z:
+        for name in z.namelist():
+            p = Path(name)
+            if p.is_absolute() or ".." in p.parts:
+                raise RuntimeError(f"Unsafe path in wheel: {name}")
+        z.extractall(target)
+
+
+def _smoke_test(d: Path, version: str) -> None:
+    env = dict(os.environ, YTDLP_OVERRIDE_DIR=str(d))
+    out = subprocess.run([sys.executable, "--yt-dlp", "--version"],
+                         env=env, capture_output=True, text=True, timeout=60)
+    got = (out.stdout or "").strip()
+    try:
+        ok = out.returncode == 0 and parse_version(got) == parse_version(version)
+    except ValueError:
+        ok = False
+    if not ok:
+        detail = (got or (out.stderr or "").strip())[-300:]
+        raise RuntimeError(f"New yt-dlp failed self-test: {detail}")
+
+
+def _write_current(root: Path, name: str) -> None:
+    tmp = root / "current.tmp"
+    tmp.write_text(name)
+    os.replace(tmp, root / "current")
+
+
+def install(version: str) -> str:
+    """Install yt-dlp `version` (+ matching yt-dlp-ejs) and make it active."""
+    root = root_dir()
+    if root is None:
+        raise RuntimeError("YTDLP_DIR is not set")
+    if not _VALID_VERSION_RE.match(version):
+        raise RuntimeError(f"Invalid version: {version!r}")
+    root.mkdir(parents=True, exist_ok=True)
+
+    meta = _get_json(f"{PYPI}/yt-dlp/{version}/json")
+    pin = _ejs_pin(meta.get("info", {}).get("requires_dist"))
+    ejs_meta = _get_json(f"{PYPI}/yt-dlp-ejs/{pin}/json" if pin else f"{PYPI}/yt-dlp-ejs/json")
+    wheels = [_pick_wheel(meta), _pick_wheel(ejs_meta)]
+
+    previous = current_dir()
+    final = root / version
+    tmp = root / f"{version}.tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        tmp.mkdir()
+        with tempfile.TemporaryDirectory() as dl:
+            for i, (url, sha) in enumerate(wheels):
+                whl = Path(dl) / f"{i}.whl"
+                _download(url, sha, whl)
+                _safe_extract(whl, tmp)
+        _smoke_test(tmp, version)
+        shutil.rmtree(final, ignore_errors=True)
+        tmp.rename(final)
+        _write_current(root, version)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    keep = {version, previous.name if previous else None}
+    for d in root.iterdir():
+        if d.is_dir() and d.name not in keep:
+            shutil.rmtree(d, ignore_errors=True)
+    return version

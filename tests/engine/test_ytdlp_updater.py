@@ -1,7 +1,11 @@
 """Tests for engine/ytdlp_updater.py."""
 from __future__ import annotations
 
+import hashlib
+import io
+import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -143,3 +147,177 @@ class TestGetJson:
         with patch("urllib.request.urlopen", return_value=_Resp(json.dumps({"a": 1}).encode())) as uo:
             assert u._get_json("https://pypi.org/x") == {"a": 1}
             assert uo.call_args.kwargs["timeout"] == u.TIMEOUT
+
+
+def _wheel_bytes(files: dict[str, str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, content in files.items():
+            z.writestr(name, content)
+    return buf.getvalue()
+
+
+YTDLP_WHL = _wheel_bytes({
+    "yt_dlp/__init__.py": "",
+    "yt_dlp/version.py": "__version__ = '2026.12.05'\n",
+    "yt_dlp-2026.12.5.dist-info/METADATA": "Name: yt-dlp\n",
+})
+EJS_WHL = _wheel_bytes({"yt_dlp_ejs/__init__.py": ""})
+
+
+def _meta(filename: str, data: bytes, requires=None, version="1") -> dict:
+    return {
+        "info": {"version": version, "requires_dist": requires},
+        "urls": [
+            {"packagetype": "sdist", "filename": "x.tar.gz", "url": "https://files/x.tar.gz",
+             "digests": {"sha256": "0"}},
+            {"packagetype": "bdist_wheel", "filename": filename,
+             "url": f"https://files/{filename}", "digests": {"sha256": hashlib.sha256(data).hexdigest()}},
+        ],
+    }
+
+
+@pytest.fixture
+def pypi(monkeypatch):
+    """Fake PyPI: metadata via _get_json, wheel bytes via urlopen."""
+    state = {
+        "json": {
+            "https://pypi.org/pypi/yt-dlp/2026.12.5/json": _meta(
+                "yt_dlp-2026.12.5-py3-none-any.whl", YTDLP_WHL,
+                requires=['yt-dlp-ejs==0.9.0; extra == "default"', "brotli; extra == 'default'"],
+            ),
+            "https://pypi.org/pypi/yt-dlp-ejs/0.9.0/json": _meta(
+                "yt_dlp_ejs-0.9.0-py3-none-any.whl", EJS_WHL),
+            "https://pypi.org/pypi/yt-dlp-ejs/json": _meta(
+                "yt_dlp_ejs-0.9.1-py3-none-any.whl", EJS_WHL),
+        },
+        "files": {
+            "https://files/yt_dlp-2026.12.5-py3-none-any.whl": YTDLP_WHL,
+            "https://files/yt_dlp_ejs-0.9.0-py3-none-any.whl": EJS_WHL,
+            "https://files/yt_dlp_ejs-0.9.1-py3-none-any.whl": EJS_WHL,
+        },
+        "fetched": [],
+    }
+
+    def get_json(url):
+        state["fetched"].append(url)
+        return state["json"][url]
+
+    def urlopen(url, timeout=None):
+        state["fetched"].append(url)
+        return _Resp(state["files"][url])
+
+    monkeypatch.setattr(u, "_get_json", get_json)
+    monkeypatch.setattr(u.urllib.request, "urlopen", urlopen)
+    return state
+
+
+@pytest.fixture
+def smoke_ok(monkeypatch):
+    calls = []
+
+    def run(cmd, env=None, capture_output=None, text=None, timeout=None):
+        calls.append((cmd, env))
+        return subprocess.CompletedProcess(cmd, 0, stdout="2026.12.05\n", stderr="")
+
+    monkeypatch.setattr(u.subprocess, "run", run)
+    return calls
+
+
+class TestInstall:
+    def test_happy_path(self, tmp_path, pypi, smoke_ok):
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            assert u.install("2026.12.5") == "2026.12.5"
+            assert (tmp_path / "current").read_text() == "2026.12.5"
+            assert (tmp_path / "2026.12.5" / "yt_dlp" / "version.py").exists()
+            assert (tmp_path / "2026.12.5" / "yt_dlp_ejs" / "__init__.py").exists()
+            assert not (tmp_path / "2026.12.5.tmp").exists()
+            assert u.current_dir() == tmp_path / "2026.12.5"
+        cmd, env = smoke_ok[0]
+        assert cmd == [sys.executable, "--yt-dlp", "--version"]
+        assert env["YTDLP_OVERRIDE_DIR"] == str(tmp_path / "2026.12.5.tmp")
+        assert "https://pypi.org/pypi/yt-dlp-ejs/0.9.0/json" in pypi["fetched"]
+
+    def test_ejs_without_pin_uses_latest(self, tmp_path, pypi, smoke_ok):
+        pypi["json"]["https://pypi.org/pypi/yt-dlp/2026.12.5/json"]["info"]["requires_dist"] = None
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            u.install("2026.12.5")
+        assert "https://pypi.org/pypi/yt-dlp-ejs/json" in pypi["fetched"]
+
+    def test_sha_mismatch_leaves_current_untouched(self, tmp_path, pypi, smoke_ok):
+        pypi["files"]["https://files/yt_dlp-2026.12.5-py3-none-any.whl"] = b"tampered"
+        (tmp_path / "current").write_text("old")
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+                u.install("2026.12.5")
+        assert (tmp_path / "current").read_text() == "old"
+        assert not (tmp_path / "2026.12.5.tmp").exists()
+        assert not (tmp_path / "2026.12.5").exists()
+
+    def test_smoke_test_failure(self, tmp_path, pypi, monkeypatch):
+        monkeypatch.setattr(u.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+            a[0], 1, stdout="", stderr="ImportError: boom"))
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="boom"):
+                u.install("2026.12.5")
+        assert not (tmp_path / "current").exists()
+        assert not (tmp_path / "2026.12.5.tmp").exists()
+
+    def test_smoke_test_wrong_version(self, tmp_path, pypi, monkeypatch):
+        monkeypatch.setattr(u.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+            a[0], 0, stdout="2026.11.23\n", stderr=""))
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="2026.11.23"):
+                u.install("2026.12.5")
+
+    def test_rejects_path_traversal(self, tmp_path, pypi, smoke_ok):
+        evil = _wheel_bytes({"../evil.py": "x"})
+        pypi["files"]["https://files/yt_dlp-2026.12.5-py3-none-any.whl"] = evil
+        pypi["json"]["https://pypi.org/pypi/yt-dlp/2026.12.5/json"] = _meta(
+            "yt_dlp-2026.12.5-py3-none-any.whl", evil)
+        with mock_env(YTDLP_DIR=str(tmp_path / "root")):
+            with pytest.raises(RuntimeError, match="Unsafe path"):
+                u.install("2026.12.5")
+        assert not (tmp_path / "evil.py").exists()
+
+    def test_rejects_absolute_path(self, tmp_path, pypi, smoke_ok):
+        evil = _wheel_bytes({"/abs.py": "x"})
+        pypi["files"]["https://files/yt_dlp-2026.12.5-py3-none-any.whl"] = evil
+        pypi["json"]["https://pypi.org/pypi/yt-dlp/2026.12.5/json"] = _meta(
+            "yt_dlp-2026.12.5-py3-none-any.whl", evil)
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="Unsafe path"):
+                u.install("2026.12.5")
+
+    def test_no_wheel_in_release(self, tmp_path, pypi, smoke_ok):
+        meta = pypi["json"]["https://pypi.org/pypi/yt-dlp/2026.12.5/json"]
+        meta["urls"] = meta["urls"][:1]  # sdist only
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="No py3-none-any wheel"):
+                u.install("2026.12.5")
+
+    @pytest.mark.parametrize("bad", ["../x", "1.2; rm", "", "abc"])
+    def test_rejects_invalid_version(self, tmp_path, bad):
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            with pytest.raises(RuntimeError, match="Invalid version"):
+                u.install(bad)
+
+    def test_requires_root(self):
+        with mock_env(YTDLP_DIR=None):
+            with pytest.raises(RuntimeError, match="YTDLP_DIR"):
+                u.install("2026.12.5")
+
+    def test_keeps_previous_and_removes_older(self, tmp_path, pypi, smoke_ok):
+        _make_override(tmp_path, "2026.11.1", "2026.11.01")
+        (tmp_path / "2026.10.1" / "yt_dlp").mkdir(parents=True)
+        _make_override(tmp_path, "2026.11.23", "2026.11.23")  # previous (current)
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            u.install("2026.12.5")
+        names = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
+        assert names == ["2026.11.23", "2026.12.5"]
+
+    def test_stale_tmp_dir_is_replaced(self, tmp_path, pypi, smoke_ok):
+        (tmp_path / "2026.12.5.tmp" / "junk").mkdir(parents=True)
+        with mock_env(YTDLP_DIR=str(tmp_path)):
+            u.install("2026.12.5")
+        assert not (tmp_path / "2026.12.5" / "junk").exists()
